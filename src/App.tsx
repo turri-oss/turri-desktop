@@ -336,9 +336,11 @@ export function App() {
     setNotifications([]);
     // turri's banner, which the window does not draw: what it says of the project's config files as it started, by its
     // kind. A key it renamed there itself - release-after-pulse, launch-after-pulse now - is only said; a key it does not
-    // read (a setting gone, like test-advisor, or one misspelt), or an old name beside its new one, is a warning, with the
-    // way to have the chat take it out.
+    // read (a setting gone, or one misspelt), or an old name beside its new one, is a warning, with the way to have the
+    // chat take it out. A config that does not parse is none of these: it is one of the project's problems, for as long
+    // as it lasts (configProblems).
     for (const { kind, text } of summary.configLines ?? []) {
+      if (kind === "broken") continue;
       if (kind === "renamed") {
         say(`turri says · ${text}`, "info");
         continue;
@@ -459,11 +461,21 @@ export function App() {
     return () => off.forEach((stop) => stop());
   }, [opened, refreshProject, say]);
 
+  /**
+   * Regenerate or Conform asked while a config file of the project's does not parse: turri starts nothing and says why in
+   * the chat, and the window brings that file's problem up beside it - the config, not the ***plain, is why.
+   */
+  const [problemsAsked, setProblemsAsked] = useState(0);
+  const pointAtConfig = useCallback(() => {
+    if (project?.configLines?.some((line) => line.kind === "broken")) setProblemsAsked(Date.now());
+  }, [project]);
+
   const regenerate = useCallback(
     async (how?: Regeneration) => {
       if (spec === null) return;
       if (dirty) await saveRef.current?.();
       setChatOpen(true);
+      pointAtConfig();
       try {
         await window.turri.call("regenerate", {
           file: spec.file,
@@ -475,7 +487,7 @@ export function App() {
         say(String((error as Error).message ?? error), "error");
       }
     },
-    [spec, dirty, say],
+    [spec, dirty, say, pointAtConfig],
   );
 
   /**
@@ -495,12 +507,55 @@ export function App() {
   );
 
   /**
-   * The project's problems, as turri reads its files: a ***plain or a test plain file that does not parse - with what the
-   * chat can do about it - and a module whose conformance tests wait on a step of adding tests. The one open first.
+   * The chat asked to make a config file of the project's that does not parse parse again, as turri says what is wrong
+   * with it: each key set once. Never to take keys out - what the person set there is what they meant.
+   */
+  const makeConfigParse = useCallback(
+    (text: string, file?: string) =>
+      void act({
+        kind: "config",
+        title: file ?? "the project's config",
+        detail: "made to parse - each key set once",
+        prompt: `Make ${file ?? "the project's config file"} parse again, as turri says: ${text} Set each key once, keeping the value I meant - take no other key out.`,
+      }),
+    [act],
+  );
+
+  /**
+   * The project's config files that do not parse, as turri says it: none of each applies - turri runs on its defaults and
+   * pi's, the models among them - and it starts no regeneration or conformance testing while it lasts. Each an error of
+   * the project's, until turri reads the file again.
+   */
+  const configProblems = useMemo(
+    (): Problem[] =>
+      project === null
+        ? []
+        : (project.configLines ?? [])
+            .filter((line) => line.kind === "broken")
+            .map((line) => {
+              const file = line.file ?? "config.turri.yaml";
+              return {
+                key: `config\n${line.text}`,
+                tone: "error" as const,
+                file: `${project.dir}/${file}`,
+                rel: file,
+                title: "the project's config does not parse",
+                text: line.text,
+                action: { label: "make it parse", run: () => makeConfigParse(line.text, file) },
+              };
+            }),
+    [project, makeConfigParse],
+  );
+
+  /**
+   * The project's problems, as turri reads its files: a config or a ***plain or a test plain file that does not parse -
+   * with what the chat can do about it - and a module whose conformance tests wait on a step of adding tests. The one
+   * open first.
    */
   const plainProblems = useMemo((): Problem[] => {
     if (project === null) return [];
     const found: Problem[] = [
+      ...configProblems,
       ...project.specs.flatMap((each): Problem[] => [
         ...(each.ok
           ? []
@@ -539,7 +594,7 @@ export function App() {
         .map((each) => ({ key: `${each.file}\nerror`, tone: "error" as const, file: each.file, rel: each.rel, title: "turri does not read this test plain file", text: each.error ?? "" })),
     ];
     return [...found.filter((problem) => problem.file === selected), ...found.filter((problem) => problem.file !== selected)];
-  }, [project, selected, act]);
+  }, [project, selected, act, configProblems]);
 
   /**
    * Conformance tests turned on from the window - by the project's settings, or a functional spec's conform: written
@@ -570,13 +625,14 @@ export function App() {
     async (funcIds?: string[], fromScratch?: "module" | "chain") => {
       if (spec === null) return;
       setChatOpen(true);
+      pointAtConfig();
       try {
         await window.turri.call("conform", fromScratch !== undefined ? { file: spec.file, scratch: true, chain: fromScratch === "chain" } : { file: spec.file, funcIds });
       } catch (error) {
         say(engineSaid(error), "error");
       }
     },
-    [spec, say],
+    [spec, say, pointAtConfig],
   );
 
   /** A chat with turri beside the others, shown - ⌘T, as a browser opens a tab. */
@@ -904,6 +960,15 @@ export function App() {
       project={project?.name ?? null}
       askModels={doctorModels}
       initial={doctorFound}
+      onMakeParse={
+        project === null
+          ? undefined
+          : (detail) => {
+              setDoctorOpen(false);
+              setDoctorFound(undefined);
+              makeConfigParse(detail);
+            }
+      }
       onClose={() => {
         setDoctorOpen(false);
         setDoctorFound(undefined);
@@ -1243,6 +1308,7 @@ export function App() {
           </section>
           <StatusPanel
             problems={plainProblems}
+            problemsAsked={problemsAsked}
             notifications={notifications}
             notices={chats.notices.filter((shown) => !putAway.has(shown.notice.id))}
             onAnswerNotice={({ notice }, answer) =>
@@ -1425,6 +1491,7 @@ export function App() {
             launches={launchList}
             onRegenerate={(file) => {
               setChatOpen(true);
+              pointAtConfig();
               window.turri.call("regenerate", { file }).catch((error) => say(engineSaid(error), "error"));
             }}
             readPlain={readPlain}

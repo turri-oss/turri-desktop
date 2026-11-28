@@ -54,6 +54,8 @@ const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digi
  */
 export function StatusPanel(props: {
   problems: Problem[];
+  /** When the window last asked for the problems to be shown - Regenerate refused for a config that does not parse. */
+  problemsAsked?: number;
   notifications: Notification[];
   notices: NoticeShown[];
   onOpenFile: (file: string) => void;
@@ -129,6 +131,13 @@ export function StatusPanel(props: {
       setOpen(true);
     }
   }, [errorKeys]);
+
+  // The problems asked for: the panel open on them, whether or not they were put away.
+  useEffect(() => {
+    if (!props.problemsAsked) return;
+    setTab("problems");
+    setOpen(true);
+  }, [props.problemsAsked]);
 
   // The newest notification, said in the strip a moment; an error opens the panel on the notifications.
   const newest = props.notifications.at(-1);

@@ -1,10 +1,30 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ElectronApplication } from "@playwright/test";
 import { progressView } from "../engine/progress.mjs";
-import { expect, test } from "./app.ts";
+import { expect, showRegen, test } from "./app.ts";
 
-// The app on turri's core (@turri-dev/core): which core it runs, and a skill's progress as turri's data - as the window
-// shows it.
+// The app on turri's core (@turri-dev/core): what the core says since turri 0.4.0 - a config that does not parse, a
+// module waiting on its chain, the run modes of the ledger, a skill's progress as data - as the window shows it.
+
+/**
+ * The engine's calls of these methods answered by the test - the rest go to the real engine - with what the window asked
+ * kept, to read back.
+ */
+async function answering(app: ElectronApplication, answers: Record<string, unknown>): Promise<() => Promise<Array<{ method: string; params: unknown }>>> {
+  await app.evaluate(({ ipcMain }, answers) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (event: unknown, ...args: unknown[]) => unknown> })._invokeHandlers;
+    const real = handlers.get("engine:call")!;
+    const taken: Array<{ method: string; params: unknown }> = [];
+    (globalThis as unknown as { taken: unknown[] }).taken = taken;
+    handlers.set("engine:call", (event, method, params) => {
+      if (!((method as string) in answers)) return real(event, method, params);
+      taken.push({ method: method as string, params });
+      return answers[method as string];
+    });
+  }, answers);
+  return () => app.evaluate(() => (globalThis as unknown as { taken: Array<{ method: string; params: unknown }> }).taken);
+}
 
 const send = (app: ElectronApplication, channel: string, data: unknown) => app.evaluate(({ BrowserWindow }, [channel, data]) => BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, data), [channel, data] as const);
 
@@ -19,6 +39,134 @@ test.describe("which turri the app runs", () => {
     expect(info.turri.warning).toBeUndefined();
     await send(app, "menu", "about");
     await expect(page.getByRole("dialog", { name: "about turri" })).toContainText(clone ? `a clone of its core, ${info.turri.label}` : `${pinned} (@turri-dev/core)`);
+  });
+});
+
+test.describe("a config that does not parse", () => {
+  // conformance-tests set twice: the fixture's own, and this.
+  test.use({ configLines: ["conformance-tests: true"] });
+
+  test("is an error of the project's config, offering to make it parse - each key set once - never to take keys out", async ({ launched: { app, window, project } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    // Said as turri says it, as a problem of the project's - not a warning about keys it does not read.
+    await window.locator(".status-problems").click();
+    const problem = window.locator(".status-list.problems li", { hasText: "the project's config does not parse" });
+    await expect(problem).toContainText("config.turri.yaml, line 7: conformance-tests is set twice");
+    await expect(problem).toContainText("so none of config.turri.yaml applies");
+    await expect(window.getByRole("button", { name: "take it out" })).toHaveCount(0);
+    const taken = await answering(app, { sendAction: true });
+    await problem.getByRole("button", { name: "make it parse" }).click();
+    const [asked] = await taken();
+    expect(asked).toEqual({ method: "sendAction", params: { action: expect.objectContaining({ kind: "config", title: "config.turri.yaml" }) } });
+    const prompt = (asked!.params as { action: { prompt: string } }).action.prompt;
+    expect(prompt).toContain("Set each key once");
+    expect(prompt).toContain("conformance-tests is set twice");
+    expect(prompt).toContain("take no other key out");
+    // Set right, it is no longer said.
+    const file = join(project, "config.turri.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/\nconformance-tests: true\n$/, "\n"));
+    await expect(problem).toHaveCount(0);
+  });
+
+  test("refuses Regenerate and Conform in turri's words - the config the reason - and brings the config's problem up", async ({ launched: { app, window } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    // The problems panel shut: Regenerate opens it on the config's problem, turri refusing in the chat, no model called.
+    await expect(window.locator(".status-list.problems")).toHaveCount(0);
+    await send(app, "menu", "regenerate");
+    await expect(window.locator(".status-list.problems li", { hasText: "the project's config does not parse" })).toBeVisible();
+    const refused = window.locator(".msg.note", { hasText: "Nothing was started" });
+    await expect(refused).toContainText("config.turri.yaml, line 7: conformance-tests is set twice");
+    await expect(refused).toHaveClass(/\berror\b/);
+    // Conform, too - turri's /conform answered by the test: refused, turri would start the chat's model on why.
+    await window.getByRole("button", { name: "hide the panel" }).click();
+    await expect(window.locator(".status-list.problems")).toHaveCount(0);
+    const taken = await answering(app, { conform: true });
+    await send(app, "menu", "conform");
+    await expect(window.locator(".status-list.problems li", { hasText: "the project's config does not parse" })).toBeVisible();
+    expect(await taken()).toEqual([{ method: "conform", params: expect.objectContaining({ file: expect.stringMatching(/hello\.plain$/) }) }]);
+  });
+
+  test("is the doctor's config check, read as the project's config, with make it parse", async ({ launched: { app, window } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    await send(app, "menu", "doctor");
+    const sheet = window.locator(".sheet.doctor");
+    const check = sheet.locator("li", { has: window.locator("strong", { hasText: "the project's config" }) });
+    await expect(check).toContainText("config.turri.yaml, line 7: conformance-tests is set twice");
+    await expect(check).toContainText("set each key once in the project's config - or have turri make it parse - then check again.");
+    await expect(check).not.toContainText("turri doctor again");
+    const taken = await answering(app, { sendAction: true });
+    await check.getByRole("button", { name: "make it parse" }).click();
+    await expect(sheet).toHaveCount(0);
+    expect(await taken()).toEqual([{ method: "sendAction", params: { action: expect.objectContaining({ kind: "config", title: "the project's config" }) } }]);
+  });
+});
+
+test.describe("a module waiting on its chain", () => {
+  // The planner is a chat-side agent, on harness-model: the stub's takes each request and never answers.
+  test.use({ stubModel: "silent" });
+
+  test("reads as waiting from the moment it is asked for - no spinner - while the module below is planned", async ({ launched: { window, project } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    const plain = (name: string, requires?: string) => `---\ndescription: ${name}, for a chain.\n${requires ? `requires:\n- ${requires}\n` : ""}---\n\n***definitions***\n\n- :${name}: is a command-line program.\n\n***implementation reqs***\n\n- :Implementation: is written in Python 3.12, with no dependencies.\n\n***functional specs***\n\n# say-${name.toLowerCase()}\n:${name}: prints its name and exits with 0.\n`;
+    writeFileSync(join(project, "bottom.plain"), plain("Bottom"));
+    writeFileSync(join(project, "top.plain"), plain("Top", "bottom"));
+    await expect(window.locator(".tree").getByText("top.plain")).toBeVisible();
+    const box = window.getByPlaceholder("talk to turri - or / for a command");
+    await box.fill("/regenerate top.plain");
+    await box.press("Enter");
+    await showRegen(window);
+    const top = window.locator(".module-plan", { has: window.locator("strong", { hasText: /^top$/ }) });
+    // turri's words of it: what it waits for, and why - nothing of it being planned.
+    await expect(top).toContainText("waiting for bottom: the code it is built on is not built yet");
+    await expect(top.locator(".spinner")).toHaveCount(0);
+    // The module below is the one being planned.
+    const bottom = window.locator(".module-plan", { has: window.locator("strong", { hasText: /^bottom$/ }) });
+    await expect(bottom.locator(".planned li .spinner")).toBeVisible();
+  });
+});
+
+test.describe("earlier sessions", () => {
+  test.use({ open: false, recent: true });
+
+  test("read the app's runs as the app's, the terminal's as the terminal's, turri regenerate's as headless - one naming no mode as no one's", async ({ launched: { window, project } }) => {
+    const dir = join(project, ".turri", "ledger");
+    mkdirSync(dir, { recursive: true });
+    const day = Date.parse("2026-11-20T09:00:00Z");
+    const run = (id: string, at: number, mode: string | undefined) => {
+      const ts = (minutes: number) => new Date(at + minutes * 60_000).toISOString();
+      const lines = [
+        { v: 1, ts: ts(0), seq: 1, run: id, kind: "run.started", ...(mode !== undefined ? { mode } : {}), version: "0.1.1", commit: null, dirty: null, pid: 1, platform: "darwin", node: "24" },
+        { v: 1, ts: ts(1), seq: 2, run: id, job: `${id}-p1`, module: "hello", kind: "job.queued", jobKind: "regenerate", summary: `the ${id} pulse`, pulse: 1, title: `the ${id} pulse`, waitingOn: [] },
+        { v: 1, ts: ts(2), seq: 3, run: id, job: `${id}-p1`, module: "hello", kind: "job.started", waitedMs: 0 },
+      ];
+      writeFileSync(join(dir, `${ts(0).replace(/[:.]/g, "-")}-${id}-p1.jsonl`), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    };
+    run("app", day, "host");
+    run("terminal", day + 3_600_000, "chat");
+    run("headless", day + 7_200_000, "regenerate");
+    run("nobody", day + 10_800_000, undefined);
+    run("frontend", day + 14_400_000, "frontend");
+    run("unattended", day + 18_000_000, "unattended");
+    await window.locator(".recents button", { hasText: "hello" }).click();
+    await expect(window.locator(".chat-model")).toBeVisible();
+    await showRegen(window);
+    // The last three, and the rest on asking.
+    await window.getByRole("button", { name: /show earlier runs/ }).click();
+    const label = (id: string) => window.locator(".past-run", { hasText: `the ${id} pulse` }).locator(".muted").first();
+    await expect(label("app")).toContainText("in the app");
+    await expect(label("terminal")).toContainText("in the terminal");
+    await expect(label("headless")).toContainText("turri regenerate, headless");
+    await expect(label("unattended")).toContainText("unattended");
+    for (const id of ["nobody", "frontend"]) {
+      await expect(label(id)).toContainText("run");
+      await expect(label(id)).not.toContainText(/in the app|in the terminal|headless/);
+    }
+    // This session's own run, as the app records it: in the app (host), by turri desktop.
+    const started = readdirSync(dir)
+      .flatMap((file) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean))
+      .map((line) => JSON.parse(line) as { kind: string; mode?: string; client?: string; pid: number })
+      .filter((entry) => entry.kind === "run.started" && entry.pid !== 1);
+    expect(started).toEqual([expect.objectContaining({ mode: "host", client: "turri desktop" })]);
   });
 });
 
