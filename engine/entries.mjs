@@ -12,10 +12,18 @@ export const APP_ACTION = "turri_app_action";
 /** The kinds of such buttons: each drawn its own way in the chat (src/actions.ts). */
 export const ACTION_KINDS = new Set(["try", "convert", "scenarios", "start", "investigate", "conform", "regenerate", "config"]);
 /**
- * A button that runs one of turri's own commands - regenerate from scratch - rather than asking in words: the chat shows
- * its box, as an action's, then the command runs, its echo left out. An entry of the chat's, never sent to the model.
+ * A button that ran one of turri's own commands - regenerate from scratch - rather than asking in words: the chat showed
+ * its box, as an action's, then the command ran, its echo left out. Written by the app before its buttons asked turri's
+ * work: chats kept from then still have it. An entry of the chat's, never sent to the model.
  */
 export const APP_COMMAND = "turri_app_command";
+/**
+ * A button that set turri's work going - regenerate, conform (the session's `work`): its box, by its kind, as an
+ * action's. An entry of the chat's, never sent to the model.
+ */
+export const APP_WORK = "turri_app_work";
+/** What came of it, under its box: the plan, in turri's words, or why nothing was started. Never sent to the model. */
+export const APP_WORKED = "turri_app_worked";
 /**
  * What the person decided of a notice - one of its actions, or their own words - that sets the chat to work: their box,
  * as a button's is, saying what they chose and what it was about. An entry of the chat's, never sent to the model:
@@ -80,6 +88,10 @@ export function entryItem(entry) {
   switch (entry.customType) {
     case APP_COMMAND:
       return { role: "action", kind: typeof data.kind === "string" ? data.kind : "start", title: String(data.title ?? ""), ...(typeof data.detail === "string" ? { detail: data.detail } : {}), prompt: String(data.command ?? ""), command: String(data.command ?? "") };
+    case APP_WORK:
+      return { role: "action", kind: typeof data.kind === "string" ? data.kind : "start", title: String(data.title ?? ""), ...(typeof data.detail === "string" ? { detail: data.detail } : {}), prompt: "" };
+    case APP_WORKED:
+      return { role: "note", customType: entry.customType, level: typeof data.level === "string" ? data.level : "info", text: String(data.text ?? "") };
     case APP_DECISION:
       return { role: "action", kind: data.said ? "said" : "chose", title: String(data.title ?? ""), ...(typeof data.detail === "string" ? { detail: data.detail } : {}), prompt: String(data.prompt ?? "") };
     case APP_CHANGES:

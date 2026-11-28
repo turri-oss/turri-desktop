@@ -1003,66 +1003,91 @@ function jobChanged(job, now = false) {
   emit("job", jobView(job));
 }
 
-// The buttons say what the person would type: the chat's own commands run them, on its one work loop.
+// The buttons ask the session's work (work.regenerate, work.conform), on its one loop - as the chat's own tools do - in
+// the chat shown: its box there, the chat told as the run ends, a start over asked there.
 
 /**
- * /regenerate, as the window chose it: what changed, named functional specs again, or from scratch - its whole chain
- * too - and how to cut the work in the person's words. turri reads the words after the module: module:func-ids first
- * are functional specs, "from scratch" and "whole chain" say so, the rest is guidance. From scratch is the regenerate
- * sheet's: the chat shows its box, as try it's, and the command runs under it.
+ * A run of work a button asked for, started in the background - planning takes the planner's time, and the window goes
+ * on meanwhile: the chat shown has the button's box, says turri is at work until the plan is made, then the plan in
+ * turri's words, or why nothing was started. A refusal is told the window too, with its code - a config that does not
+ * parse (`config-invalid`) brings that problem up. `otherwise`: what to do instead with a refusal that is not one of
+ * turri's own (a TurriError).
  */
-function regenerate({ file, funcIds, scratch, chain, guidance }) {
-  const module = basename(file, ".plain");
-  const words = [`/regenerate ${relative(projectDir, file)}`];
-  if (scratch) words.push(chain ? "from scratch, the whole chain" : "from scratch");
-  else if (funcIds?.length) words.push(funcIds.map((funcId) => `${module}:${funcId}`).join(" "));
-  // Set off from what comes before it - and never read as a functional spec named, though it starts like one.
-  const said = guidance?.trim();
-  if (said) words.push(words.length > 1 || /^\S+:\S/.test(said) ? `- ${said}` : said);
-  if (scratch) {
-    chatOf().run({
-      kind: "regenerate",
-      title: chain ? `${module} and its whole chain, from scratch` : `${module}, from scratch`,
-      detail: chain ? "the code of every module in its chain deleted, and all of it regenerated from the bottom" : "its code deleted, and all of it regenerated",
-      command: words.join(" "),
-      working: chain ? "deleting the chain's code, then planning its regeneration" : "deleting the code, then planning its regeneration",
-    });
-    return true;
-  }
-  chatOf().send(words.join(" "));
-  return true;
+function startWork(kind, request, box, otherwise) {
+  const chat = chatOf();
+  chat.box(box);
+  const work = turriNow().work;
+  const asked = kind === "regenerate" ? work.regenerate({ ...request, chat: chat.id, startOver: "ask" }) : work.conform({ ...request, chat: chat.id, startOver: "ask" });
+  asked.then(
+    ({ planned, done }) => {
+      chat.worked({ text: project.describeModules(planned), level: "info" });
+      emit("status", statusNow());
+      // How it ends is the session's to tell: the chat named, and each pulse's end.
+      done.catch(() => {});
+    },
+    (error) => {
+      const text = error instanceof Error ? error.message : String(error);
+      if (!core.isTurriError(error) && otherwise !== undefined) return otherwise(chat);
+      chat.worked({ text, level: "error" });
+      emit("refused", { kind, code: core.isTurriError(error) ? error.code : null, text });
+    },
+  );
 }
 
 /**
+ * Regenerate, as the window chose it: what changed, named functional specs again, or from scratch - its whole chain too -
+ * on the session's work (`work.regenerate`).
+ */
+function regenerate({ file, funcIds, scratch, chain }) {
+  const plainFile = inProject(file);
+  const module = basename(plainFile, ".plain");
+  const named = (funcIds ?? []).map((funcId) => `${module}:${funcId}`);
+  startWork(
+    "regenerate",
+    { plainFile, ...(scratch ? { fromScratch: chain ? "chain" : "module" } : named.length > 0 ? { funcIds: named } : {}) },
+    scratch
+      ? {
+          kind: "regenerate",
+          title: chain ? `${module} and its whole chain, from scratch` : `${module}, from scratch`,
+          detail: chain ? "the code of every module in its chain deleted, and all of it regenerated from the bottom" : "its code deleted, and all of it regenerated",
+          working: chain ? "deleting the chain's code, then planning its regeneration" : "deleting the code, then planning its regeneration",
+        }
+      : { kind: "regenerate", title: named.length > 0 ? named.join(", ") : `${module}, what changed`, working: "planning the regeneration" },
+  );
+  return true;
+}
+
+/** Whether turri reads a config file of the project's as one that does not parse - none of it applies. */
+const configBroken = () => configLines().some((line) => line.kind === "broken");
+
+/**
  * Conformance tests written and run: the functional specs named, or the module's - or, from scratch, the tests folder
- * where the module's code lives taken out and written again, its whole chain's too, the code untouched. Each is turri's
- * /conform, as the person would type it: the chat shows its box and the command runs under it. Off for the module, /conform
- * turns them on first - asking for them is the person's yes - so the window never refuses it. Functional specs named and
- * from scratch together turri refuses: never sent.
+ * where the module's code lives taken out and written again, its whole chain's too, the code untouched - on the session's
+ * work (`work.conform`). Off for the module, they are turned on first - asking for them is the person's yes - but never
+ * in a config turri cannot parse, which it refuses anyway. Functional specs named and from scratch together turri
+ * refuses: never sent.
  */
 function conform({ file, funcIds, scratch, chain }) {
-  const module = basename(file, ".plain");
-  const rel = relative(projectDir, inProject(file));
-  const turningOn = conformanceTestsOn(inProject(file)) ? undefined : "conformance tests are off: turned on first";
-  if (scratch) {
-    if (funcIds?.length) throw new Error("Name functional specs or write the tests again from scratch, not both: from scratch writes every one of them again.");
-    chatOf().run({
-      kind: "conform",
-      title: chain ? `${module} and its whole chain, from scratch` : `${module}, from scratch`,
-      detail: [turningOn, chain ? "the conformance tests of every module in its chain written again from nothing - the code untouched" : "its conformance tests deleted and written again - the code untouched"].filter(Boolean).join(" - "),
-      command: conformFromScratch(rel, chain === true),
-      working: chain ? "deleting the chain's conformance tests, then planning them again" : "deleting the conformance tests, then planning them again",
-    });
-    return true;
-  }
+  const plainFile = inProject(file);
+  const module = basename(plainFile, ".plain");
+  const rel = relative(projectDir, plainFile);
+  if (scratch && funcIds?.length) throw new Error("Name functional specs or write the tests again from scratch, not both: from scratch writes every one of them again.");
+  const turningOn = conformanceTestsOn(plainFile) || configBroken() ? undefined : "conformance tests are off: turned on first";
+  if (turningOn !== undefined) turriNow().settings.turnOnConformanceTests(plainFile);
   const named = (funcIds ?? []).map((funcId) => `${module}:${funcId}`);
-  chatOf().run({
-    kind: "conform",
-    title: named.length > 0 ? named.join(", ") : module,
-    ...(turningOn !== undefined ? { detail: turningOn } : {}),
-    command: conformNamed(rel, named),
-    working: "starting the conformance tests",
-  });
+  const box = scratch
+    ? {
+        kind: "conform",
+        title: chain ? `${module} and its whole chain, from scratch` : `${module}, from scratch`,
+        detail: [turningOn, chain ? "the conformance tests of every module in its chain written again from nothing - the code untouched" : "its conformance tests deleted and written again - the code untouched"].filter(Boolean).join(" - "),
+        working: chain ? "deleting the chain's conformance tests, then planning them again" : "deleting the conformance tests, then planning them again",
+      }
+    : { kind: "conform", title: named.length > 0 ? named.join(", ") : module, ...(turningOn !== undefined ? { detail: turningOn } : {}), working: "starting the conformance tests" };
+  // core-gap: work.conform should tell a step of adding tests that is missing - the test reqs, the conformance testing
+  // script, the scenarios - apart from its other refusals, with what to take, as /conform does: the chat takes those steps
+  // itself. It is refused with an error that says neither, so such a refusal goes to /conform, which hands them to the chat.
+  const handOver = (chat) => chat.command(scratch ? conformFromScratch(rel, chain === true) : conformNamed(rel, named), "starting the conformance tests");
+  startWork("conform", { plainFile, ...(scratch ? { fromScratch: chain ? "chain" : "module" } : named.length > 0 ? { funcIds: named } : {}) }, box, handOver);
   return true;
 }
 

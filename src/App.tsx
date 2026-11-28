@@ -462,20 +462,18 @@ export function App() {
   }, [opened, refreshProject, say]);
 
   /**
-   * Regenerate or Conform asked while a config file of the project's does not parse: turri starts nothing and says why in
-   * the chat, and the window brings that file's problem up beside it - the config, not the ***plain, is why.
+   * Regenerate or Conform refused for a config file of the project's that does not parse (turri's `config-invalid`):
+   * turri started nothing and said why in the chat, and the window brings that file's problem up beside it - the config,
+   * not the ***plain, is why.
    */
   const [problemsAsked, setProblemsAsked] = useState(0);
-  const pointAtConfig = useCallback(() => {
-    if (project?.configLines?.some((line) => line.kind === "broken")) setProblemsAsked(Date.now());
-  }, [project]);
+  useEffect(() => window.turri.on("engine:refused", ({ code }: { code: string | null }) => code === "config-invalid" && setProblemsAsked(Date.now())), []);
 
   const regenerate = useCallback(
     async (how?: Regeneration) => {
       if (spec === null) return;
       if (dirty) await saveRef.current?.();
       setChatOpen(true);
-      pointAtConfig();
       try {
         await window.turri.call("regenerate", {
           file: spec.file,
@@ -487,7 +485,7 @@ export function App() {
         say(String((error as Error).message ?? error), "error");
       }
     },
-    [spec, dirty, say, pointAtConfig],
+    [spec, dirty, say],
   );
 
   /**
@@ -625,14 +623,13 @@ export function App() {
     async (funcIds?: string[], fromScratch?: "module" | "chain") => {
       if (spec === null) return;
       setChatOpen(true);
-      pointAtConfig();
       try {
         await window.turri.call("conform", fromScratch !== undefined ? { file: spec.file, scratch: true, chain: fromScratch === "chain" } : { file: spec.file, funcIds });
       } catch (error) {
         say(engineSaid(error), "error");
       }
     },
-    [spec, say, pointAtConfig],
+    [spec, say],
   );
 
   /** A chat with turri beside the others, shown - ⌘T, as a browser opens a tab. */
@@ -1491,7 +1488,6 @@ export function App() {
             launches={launchList}
             onRegenerate={(file) => {
               setChatOpen(true);
-              pointAtConfig();
               window.turri.call("regenerate", { file }).catch((error) => say(engineSaid(error), "error"));
             }}
             readPlain={readPlain}
