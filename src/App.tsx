@@ -1136,7 +1136,7 @@ export function App() {
               })
             }
             onAbort={() => void window.turri.call("abortChat", { chat: chats.shownId })}
-            onInterrupt={(draft) => window.turri.call<string>("interruptChat", { chat: chats.shownId, draft })}
+            onInterrupt={() => window.turri.call<string>("interruptChat", { chat: chats.shownId })}
             onDecline={(id) =>
               void window.turri.call<string>("declineQuestion", { id }).then((did) => {
                 if (did === "unsupported") say("this turri cannot decline a question - a newer one can: answer it, or skip it.");

@@ -12,9 +12,6 @@ import { APP_ACTION, APP_CHANGES, APP_COMMAND, APP_DECISION, entryItem, noticeDe
 import { viaClaudeCode } from "./auth.mjs";
 import { progressView } from "./progress.mjs";
 
-/** How soon after a ctrl+c that stopped something another one is taken as part of it - and does nothing more. */
-const INTERRUPT_SETTLE_MS = 500;
-
 /**
  * Start turri's session in the folder the engine works in, with its first chat. `client` says who runs it - the app, its
  * version - for turri's banner and ledger; `emit` sends an event to the window; `onEvent` hears every event of the
@@ -190,8 +187,6 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
   };
   // Made after the session tells of its chats: each is followed as it is opened.
   await open();
-  /** When the last ctrl+c stopped something: one straight after it does nothing more. */
-  let lastStop = 0;
   return {
     session: turri,
     chats: followed,
@@ -201,19 +196,16 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
     close: (id) => turri.chats.close(id),
     focus: (id) => turri.chats.focus(id),
     /**
-     * ctrl+c, as turri's terminal has it: what the chat is doing stopped (`stopped`); one doing nothing straight after
-     * that, nothing (`ignored`); else turri's session ended, every chat with it (`ended`).
+     * What a chat is doing stopped - its turn, a ! command, a compaction, a retry (the core's `Chat.stop`) - and what waited
+     * to be heard put back in its message box: `stopped`, or `idle` when it was doing nothing. Only that chat, and never
+     * the session: that ends with the project's window.
      */
-    interrupt: async (id) => {
+    stop: async (id) => {
       const chat = turri.chats.get(id);
       if (chat === undefined) return "missing";
-      if ((await chat.stop()) === "stopped") {
-        lastStop = Date.now();
-        return "stopped";
-      }
-      if (Date.now() - lastStop < INTERRUPT_SETTLE_MS) return "ignored";
-      await turri.dispose();
-      return "ended";
+      const did = await chat.stop();
+      if (did === "stopped") chats.get(id)?.restore();
+      return did;
     },
     // ctrl+c at a question of turri's: declined - every one it asks, the turn going on.
     decline: (id) => turri.chats.get(id)?.decline(),
@@ -232,11 +224,6 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
     },
     dispose: () => turri.dispose(),
   };
-}
-
-/** Whether a chat is doing something ctrl+c would stop: a turn, a ! command, a compaction, a retry. */
-export function busy(session) {
-  return session.isStreaming || session.isBashRunning || session.isCompacting || session.isRetrying;
 }
 
 /**
@@ -482,10 +469,6 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
     completions: async (name, prefix) => {
       const command = session.extensionRunner.getRegisteredCommands().find((each) => each.invocationName === name);
       return (await command?.getArgumentCompletions?.(prefix)) ?? [];
-    },
-    abort: async () => {
-      await session.abort();
-      restore();
     },
     restore,
     reach,

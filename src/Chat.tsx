@@ -239,8 +239,8 @@ export function Chat(props: {
   /** What a button of the chat asks turri in the person's place: shown as its own message, its prompt hidden. */
   onAct: (action: Action) => void;
   onAbort: () => void;
-  /** ctrl+c: what the chat does stopped - or, doing nothing, its draft cleared (`cleared`), or turri's session ended. */
-  onInterrupt: (draft: boolean) => Promise<string>;
+  /** ctrl+c and escape: what the chat does stopped - that chat's work alone, never its draft or the session. */
+  onInterrupt: () => Promise<string>;
   /** ctrl+c at a question: declined - turri's own - or dismissed, the turn going on. */
   onDecline: (id: number) => void;
   onClose: () => void;
@@ -291,13 +291,13 @@ export function Chat(props: {
     if (stick.current) end.current?.scrollIntoView({ block: "end" });
   }, [props.items, props.queued, props.streaming, props.question?.id]);
 
-  // ctrl+c, as in turri's terminal, wherever the focus is while the chat is open - but in the preview's terminal, whose
-  // shell it is, and in the dive, which has no chat: a question asked declined - each one, however many in a row, the
-  // turn going on; with none, what the chat shown is doing stopped; doing nothing, its draft cleared, and with none
-  // turri left - the window closes. On Linux, where ctrl+c copies, what is selected is copied, and an editor outside the
+  // ctrl+c wherever the focus is while the chat is open - but in the preview's terminal, whose shell it is, and in the
+  // dive, which has no chat: a question asked declined - each one, however many in a row, the turn going on; with none,
+  // what the chat shown is doing stopped. Only that chat, and nothing more: its draft is kept, and turri's session lives
+  // as long as the project's window. On Linux, where ctrl+c copies, what is selected is copied, and an editor outside the
   // chat keeps it.
-  const latest = useRef({ props, draft, setDraft });
-  latest.current = { props, draft, setDraft };
+  const latest = useRef({ props });
+  latest.current = { props };
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return;
@@ -305,13 +305,13 @@ export function Chat(props: {
       if (at?.closest(".xterm, .dive")) return;
       if (!MAC && (window.getSelection()?.toString() || (at?.closest("textarea, input, [contenteditable]") && !at.closest(".chat")))) return;
       event.preventDefault();
-      const { props: now, draft: typed, setDraft: clear } = latest.current;
+      const { props: now } = latest.current;
       if (now.question !== undefined) return now.onDecline(now.question.id);
-      void now.onInterrupt(typed.trim() !== "").then((did) => did === "cleared" && clear(""), () => {});
+      void now.onInterrupt().catch(() => {});
     };
-    // Escape, as in pi's terminal: what the chat shown is doing stopped - only that, never its draft cleared or turri
-    // left. Heard first, so what Escape puts away - a sheet, a menu, a list offered, a question - is still there to see,
-    // and is left to it; so are a field's own, the preview's terminal, the dive and the status panel.
+    // Escape, as in pi's terminal: what the chat shown is doing stopped, as ctrl+c stops it. Heard first, so what Escape
+    // puts away - a sheet, a menu, a list offered, a question - is still there to see, and is left to it; so are a field's
+    // own, the preview's terminal, the dive and the status panel.
     const escaped = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const at = event.target instanceof Element ? event.target : null;
@@ -320,8 +320,7 @@ export function Chat(props: {
       const { props: now } = latest.current;
       if (now.question !== undefined || !now.busy) return;
       event.preventDefault();
-      // As with a draft: a chat that turns out to be doing nothing is left as it is.
-      void now.onInterrupt(true).catch(() => {});
+      void now.onInterrupt().catch(() => {});
     };
     window.addEventListener("keydown", pressed, true);
     window.addEventListener("keydown", escaped, true);
