@@ -6,7 +6,7 @@ import { MAC } from "./platform.ts";
  * Apple's developer tools - or the sign-in sheet, for a model provider. turri doctor says what to do in a terminal's
  * words; these are for someone who has never opened one.
  */
-export type Help = { label: string; url: string } | { label: string; action: "developer-tools" | "sign-in" };
+export type Help = { label: string; url: string } | { label: string; action: "developer-tools" | "sign-in" | "config" };
 
 /** Where each toolchain turri's stacks name is installed from: its makers' own download pages. */
 const TOOLCHAINS: Record<string, string> = {
@@ -24,9 +24,16 @@ const TOOLCHAINS: Record<string, string> = {
 
 const DEVELOPER_TOOLS: Help = { label: "install Apple's developer tools", action: "developer-tools" };
 
+/** turri doctor's check of the project's config: one that does not parse is `missing`, and none of it applies. */
+export const CONFIG_CHECK = "Config";
+
+/** A check as the window names it: the project's config, which turri doctor calls Config; the rest by their names. */
+export const checkName = (check: Check) => (check.name === CONFIG_CHECK ? "the project's config" : check.name);
+
 export function helpFor(check: Check): Help[] {
   if (check.level === "ok" || check.level === "info") return [];
   if (check.name === "Model provider") return [{ label: "sign in to a model provider…", action: "sign-in" }];
+  if (check.name === CONFIG_CHECK) return [{ label: "make it parse", action: "config" }];
   if (check.name === "git") return MAC ? [DEVELOPER_TOOLS] : [{ label: "get git", url: "https://git-scm.com/downloads/linux" }];
   if (check.name === "bash") return MAC ? [DEVELOPER_TOOLS] : [];
   if (check.name === "OS sandbox") return MAC ? [] : [{ label: "get bubblewrap", url: "https://github.com/containers/bubblewrap#installation" }];
@@ -42,5 +49,6 @@ export function helpFor(check: Check): Help[] {
 /** What to do, in the window's words where turri's are a terminal's: the model provider is signed in to here. */
 export function fixFor(check: Check): string | undefined {
   if (check.name === "Model provider" && check.level !== "ok") return "sign in with a subscription or an API key - or set a provider's API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) in your shell's profile, and start turri again.";
+  if (check.name === CONFIG_CHECK && check.level !== "ok") return "set each key once in the project's config - or have turri make it parse - then check again.";
   return check.fix;
 }

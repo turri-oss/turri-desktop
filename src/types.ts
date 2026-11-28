@@ -86,7 +86,11 @@ export interface Project {
    * there itself - information; `old-beside-new`, an old name beside its new one, and `unknown`, keys turri does not read
    * (a setting it no longer has, one misspelt) - each to take out.
    */
-  configLines?: Array<{ kind: "renamed" | "old-beside-new" | "unknown"; text: string }>;
+  /**
+   * What turri says of the project's config files, as its banner would, each by its kind (the core's ConfigLine): one that
+   * does not parse (`broken`) - none of it applies - a key it renamed, an old name beside its new one, keys it does not read.
+   */
+  configLines?: Array<{ kind: "broken" | "renamed" | "old-beside-new" | "unknown"; file?: string; text: string }>;
   /** A project just started: what turri said of the config it wrote for it - its models, and how to sign in. */
   setup?: string;
   /** A project just made: the base folder chosen for it, by its path from the project's folder - written once it opens. */

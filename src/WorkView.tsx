@@ -562,11 +562,17 @@ function FailureMarks({ failures }: { failures: Failure[] }) {
   );
 }
 
-/** How a run was started, as the ledger's `run.started` names it. */
+/**
+ * How a run was started, as the ledger's `run.started` names it - each front end's own word for how it ran turri: the
+ * app's runs `host`, the terminal's `chat`, `turri regenerate`'s `regenerate`; with no front end at all, turri's own
+ * `unattended`. A run that names none - or a front end's that said no word of its own (`frontend`) - is a run, no one's.
+ */
 const MODES: Record<string, string> = {
   host: "in the app",
   chat: "in the terminal",
   regenerate: "turri regenerate, headless",
+  unattended: "unattended",
+  frontend: "run",
 };
 
 /** When a run started: today's and yesterday's by their time, older ones by their date too. */
