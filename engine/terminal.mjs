@@ -29,7 +29,7 @@ const GUIDELINES = [
 /**
  * Tools on the preview's terminal, each sent as `request(action, params)` and answered with what came of it. A command
  * line typed at the shell's prompt - with terminal_type, or entered with terminal_press - is checked as turri checks a
- * command it runs (`machineChange`, from turri's host entry, where it has it): one that would install something or change
+ * command it runs (`machineChange`, from turri's core, `/system`): one that would install something or change
  * the machine's settings is refused, nothing typed - turri installs nothing. What is typed into a program that runs -
  * answering its prompt, a terminal UI - is not a command line, and is not checked.
  */

@@ -47,10 +47,9 @@ const CASES = { fresh: true, add: [{ module: "hello", funcId: "print-hello" }], 
 const LOOKED_AHEAD = "looked ahead - planned, and nothing starts until regenerate, conform or /regenerate asks for it";
 
 test.describe("preview the plan", () => {
-  test("is turri's look ahead - offered once its session is up - the pulses, and the first one's prompt", async ({ launched: { app, window: page, spec } }) => {
+  test("is turri's look ahead - offered once the project is open - the pulses, and the first one's prompt", async ({ launched: { app, window: page, spec } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
-    // The real engine says its session can look ahead; asking it would call the planner, a model, so the test answers.
-    expect(await page.evaluate(() => window.turri.call<{ offers: { lookAhead?: boolean } }>("summary").then((summary) => summary.offers.lookAhead))).toBe(true);
+    // Asking the real engine would call the planner, a model, so the test answers.
     await expect.poll(() => menuItem(app, "Preview the Plan")).toEqual({ enabled: true });
     const status = { module: "hello", plainFile: spec, planned: [{ title: "print-hello", cases: CASES, track: "code" }, { title: "conformance tests", cases: CASES, track: "conformance", afterCode: true }], why: LOOKED_AHEAD };
     const taken = await answering(app, {
@@ -186,7 +185,7 @@ test.describe("config keys turri does not read", () => {
     expect(await taken()).toEqual([{ method: "sendAction", params: { action: expect.objectContaining({ kind: "config", detail: line }) } }]);
   });
 
-  test("are read from turri's banner - none in a project whose config turri reads whole", async ({ launched: { window: page } }) => {
+  test("are read from turri - none in a project whose config turri reads whole", async ({ launched: { window: page } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
     expect(await page.evaluate(() => window.turri.call<{ configLines: unknown[] }>("summary").then((summary) => summary.configLines))).toEqual([]);
   });
@@ -195,10 +194,10 @@ test.describe("config keys turri does not read", () => {
 test.describe("config keys turri does not read, in a project that still has test-advisor", () => {
   test.use({ configLines: ["test-advisor: true"] });
 
-  test("are said from the banner of the chat turri started, in its words", async ({ launched: { window: page } }) => {
+  test("are said as turri says them, in its words", async ({ launched: { window: page } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
     const lines = await page.evaluate(() => window.turri.call<{ configLines: unknown[] }>("summary").then((summary) => summary.configLines));
-    expect(lines).toEqual([{ kind: "unknown", text: expect.stringMatching(/^config\.turri\.yaml has a key turri does not read - test-advisor/) }]);
+    expect(lines).toEqual([{ kind: "unknown", file: "config.turri.yaml", text: expect.stringMatching(/^config\.turri\.yaml has a key turri does not read - test-advisor/) }]);
     await page.getByRole("button", { name: /^notifications:/ }).click();
     await expect(page.locator(".notification.warning", { hasText: "test-advisor" }).getByRole("button", { name: "take it out" })).toBeVisible();
   });

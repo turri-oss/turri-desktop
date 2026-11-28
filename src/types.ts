@@ -79,7 +79,8 @@ export interface Project {
   /** What of ***plain the turri it runs gives the window: the stdlib view, what a ***plain links, its concepts, its linked resources. */
   /** What the turri running gives the window - several chats among it. */
   /** What the turri running gives the window: its standard library, the graph, concepts, several chats, a sentinel. */
-  offers: { stdlib: boolean; links: boolean; concepts: boolean; resources: boolean; chats: boolean; sentinel?: boolean; check?: boolean; lookAhead?: boolean };
+  /** Whether the project's ***plain links resources, which the tree lists beside it. */
+  offers: { resources: boolean };
   /**
    * What turri said of the project's config files as it started, a line each by its kind: `renamed`, a key turri renamed
    * there itself - information; `old-beside-new`, an old name beside its new one, and `unknown`, keys turri does not read

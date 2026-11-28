@@ -1,7 +1,8 @@
 # The actions the workflows use, kept up to date. npm packages get security updates only: the npm entry opens no
 # version updates (open-pull-requests-limit: 0) and is here to title its security fixes as Conventional Commits -
-# fix(deps): ..., chore(deps-dev): ... - which the commits check asks of every pull request. turri is left out: it is
-# pinned exactly, and a new turri is a new release of the app.
+# fix(deps): ..., chore(deps-dev): ... - which the commits check asks of every pull request. turri's core is left out:
+# it is pinned exactly, and a new turri is a new release of the app - and so is pi, which must be the version the core
+# names as its peer.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -20,4 +21,5 @@ updates:
       prefix-development: chore
       include: scope
     ignore:
-      - dependency-name: "@turri-dev/cli"
+      - dependency-name: "@turri-dev/core"
+      - dependency-name: "@earendil-works/pi-coding-agent"

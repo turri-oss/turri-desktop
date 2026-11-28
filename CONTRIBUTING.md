@@ -10,7 +10,7 @@ A security problem is not an issue: report it privately, as [SECURITY.md](SECURI
 
 ## Where a change belongs
 
-The app runs turri's own conversation and work loop and shows them in native UI. What turri knows - the \*\*\*plain grammar and parser, its modules, the standard library, the work loop - is turri's, and the app takes all of it from turri's host entry (`@turri-dev/cli/host`). A change there goes to [turri](https://github.com/turri-oss/turri) first; the app uses it once a turri that has it is published. If you are not sure which side something is on, open an issue and ask.
+The app runs turri's own conversation and work loop and shows them in native UI. What turri knows - the \*\*\*plain grammar and parser, its modules, the standard library, the work loop - is turri's, and the app takes all of it from turri's core (`@turri-dev/core`, through its five entries). A change there goes to [turri's core](https://github.com/turri-oss/turri-core) first; the app uses it once a core that has it is published. If you are not sure which side something is on, open an issue and ask.
 
 ## Making a change
 

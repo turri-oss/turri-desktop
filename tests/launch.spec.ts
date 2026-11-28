@@ -79,7 +79,7 @@ test.describe("launching", () => {
   test("is turri's, in the background - the chat told once it is up, to open it and say what to test; after a pulse, the sentinel's", async () => {
     // The engine's own JavaScript, untyped: what turri is told of the window.
     const engine: string = "../engine/app.mjs";
-    const { APP_SURFACE, SENTINEL_SURFACE, SENTINEL } = (await import(engine)) as { APP_SURFACE: string; SENTINEL_SURFACE: string; SENTINEL: boolean };
+    const { APP_SURFACE, SENTINEL_SURFACE } = (await import(engine)) as { APP_SURFACE: string; SENTINEL_SURFACE: string };
     // turri's words of now: launch, never release, deploy or activate.
     expect(APP_SURFACE).not.toMatch(/releas|deploy|activat/i);
     expect(SENTINEL_SURFACE).not.toMatch(/releas|deploy|activat/i);
@@ -89,29 +89,23 @@ test.describe("launching", () => {
     expect(APP_SURFACE).toMatch(/the app being built is never\s+yours to start there, even with the command a launch that did not come up quotes: it is launched with launch/);
     expect(APP_SURFACE).toMatch(/Asked\s+to launch it another way - another port, say - call launch with that as its guidance/);
     expect(APP_SURFACE).not.toContain("/turri-config");
-    if (SENTINEL) {
-      // After a pulse turri launches it itself, and it is the sentinel's to try: the chat does neither.
-      expect(APP_SURFACE).toMatch(/turri launches what\s+each pulse lands itself, in the background[^]*you never call launch for that/);
-      expect(APP_SURFACE).toMatch(/What a pulse launched is the sentinel's to try: after a pulse you do not open it or say what to test/);
-      // Asked, the chat launches it - at once, never waiting in silence - and opens it once told it is up.
-      expect(APP_SURFACE).toMatch(/When the person asks to try something[^]*call launch\. It\s+returns at once[^]*never wait for it in silence/);
-      expect(APP_SURFACE).toMatch(/You are told once it is up[^]*out already[^]*open it in the preview where they can\s+watch/);
-      // With no sentinel, told as each launch after a pulse ends, it opens it and says what to test.
-      expect(APP_SURFACE).toMatch(/With sentinel: false[^]*you are told as each launch after a pulse ends - open what it launched where they can watch, and\s+tell them what to test/);
-      // A pulse that lands with no sentinel is launching already: the chat says so, never offers to launch it.
-      expect(APP_SURFACE).toMatch(/When such a pulse\s+lands, with launch-after-pulse on, it is launching already[^]*never offer to launch it, nor say that nothing runs/);
-      // The sentinel tries what is launched, and starts nothing of its own - never the code in plain_modules, which it
-      // once ran on a port of its own from the preview's terminal when its brief said nothing was left running.
-      expect(SENTINEL_SURFACE).toMatch(/in what turri launched/);
-      expect(SENTINEL_SURFACE).toMatch(/a CLI or a library from dist\/<module>, where it was launched/);
-      expect(SENTINEL_SURFACE).toMatch(/Never start the app yourself\s+in the terminal - nor run anything from plain_modules/);
-      expect(SENTINEL_SURFACE).toMatch(/A server your brief says does not run[^]*is what you find out about, not something to start in its place/);
-      expect(SENTINEL_SURFACE).not.toMatch(/A server you start/);
-    } else {
-      expect(APP_SURFACE).toMatch(/Once something is launched, open it in the preview where the person can watch/);
-      expect(APP_SURFACE).toMatch(/what to test: what was built from the \*\*\*plain/);
-      expect(APP_SURFACE).not.toMatch(/sentinel/);
-    }
+    // After a pulse turri launches it itself, and it is the sentinel's to try: the chat does neither.
+    expect(APP_SURFACE).toMatch(/turri launches what\s+each pulse lands itself, in the background[^]*you never call launch for that/);
+    expect(APP_SURFACE).toMatch(/What a pulse launched is the sentinel's to try: after a pulse you do not open it or say what to test/);
+    // Asked, the chat launches it - at once, never waiting in silence - and opens it once told it is up.
+    expect(APP_SURFACE).toMatch(/When the person asks to try something[^]*call launch\. It\s+returns at once[^]*never wait for it in silence/);
+    expect(APP_SURFACE).toMatch(/You are told once it is up[^]*out already[^]*open it in the preview where they can\s+watch/);
+    // With no sentinel, told as each launch after a pulse ends, it opens it and says what to test.
+    expect(APP_SURFACE).toMatch(/With sentinel: false[^]*you are told as each launch after a pulse ends - open what it launched where they can watch, and\s+tell them what to test/);
+    // A pulse that lands with no sentinel is launching already: the chat says so, never offers to launch it.
+    expect(APP_SURFACE).toMatch(/When such a pulse\s+lands, with launch-after-pulse on, it is launching already[^]*never offer to launch it, nor say that nothing runs/);
+    // The sentinel tries what is launched, and starts nothing of its own - never the code in plain_modules, which it
+    // once ran on a port of its own from the preview's terminal when its brief said nothing was left running.
+    expect(SENTINEL_SURFACE).toMatch(/in what turri launched/);
+    expect(SENTINEL_SURFACE).toMatch(/a CLI or a library from dist\/<module>, where it was launched/);
+    expect(SENTINEL_SURFACE).toMatch(/Never start the app yourself\s+in the terminal - nor run anything from plain_modules/);
+    expect(SENTINEL_SURFACE).toMatch(/A server your brief says does not run[^]*is what you find out about, not something to start in its place/);
+    expect(SENTINEL_SURFACE).not.toMatch(/A server you start/);
   });
 
   test("is said in the preview's bar, as turri tells of each launch - under way, up, not up, stopped, out already", async ({ launched: { app, window } }) => {

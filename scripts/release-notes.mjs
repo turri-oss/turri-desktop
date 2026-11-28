@@ -37,18 +37,21 @@ for (const subject of subjects) {
   sections[kind].push(`- ${parsed.breaking ? "**Breaking:** " : ""}${description[0].toUpperCase()}${description.slice(1)}`);
 }
 
-/** The turri a release runs: the version package.json pins, at its tag. */
+/** The turri a release runs: the version of turri's core package.json pins, at its tag. */
 const turriAt = (ref) => {
   try {
-    return JSON.parse(git("show", `${ref}:package.json`)).dependencies?.["@turri-dev/cli"];
+    return JSON.parse(git("show", `${ref}:package.json`)).dependencies?.["@turri-dev/core"];
   } catch {
     return undefined;
   }
 };
 const turri = turriAt(tag);
 const before = since ? turriAt(since) : undefined;
-/** A turri's own release, on GitHub. */
-const turriLink = (version) => `[turri ${version}](https://github.com/turri-oss/turri/releases/tag/v${version})`;
+/** A core's own release, on GitHub - or, for a prerelease, the commit it was published from. */
+const turriLink = (version) => {
+  const commit = /-next\.([0-9a-f]{7,})$/.exec(version)?.[1];
+  return `[turri's core ${version}](https://github.com/turri-oss/turri-core/${commit !== undefined ? `commit/${commit}` : `releases/tag/v${version}`})`;
+};
 
 const repository = "https://github.com/turri-oss/turri-desktop";
 const lines = [
@@ -56,7 +59,7 @@ const lines = [
   "",
 ];
 // A new turri is a new app: what turri itself brings is in its own release.
-if (turri && before && turri !== before) lines.push("**turri**", `- Runs ${turriLink(turri)}, after turri ${before}: what it brings is in its release.`, "");
+if (turri && before && turri !== before) lines.push("**turri**", `- Runs ${turriLink(turri)}, after its core ${before}: what it brings is in its release.`, "");
 for (const [kind, items] of Object.entries(sections)) if (items.length > 0) lines.push(`**${kind}**`, ...items, "");
 if (sections.New.length === 0 && sections.Fixed.length === 0) lines.push(turri && before && turri !== before ? "Nothing else new in the app itself." : "Nothing new in the app itself.", "");
 if (since) lines.push(`**Every change**: ${repository}/compare/${since}...${tag}`);

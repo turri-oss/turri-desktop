@@ -42,7 +42,8 @@
     "vite": "^8.3.4"
   },
   "dependencies": {
-    "@turri-dev/cli": "0.4.0",
+    "@earendil-works/pi-coding-agent": "1.6.0",
+    "@turri-dev/core": "0.1.1-next.ad4aa8f",
     "@xterm/headless": "^6.0.0",
     "electron-updater": "^6.8.9",
     "node-pty": "1.1.0"

@@ -43,7 +43,6 @@ export function GettingStarted({
         <div>
           <strong>this machine has what turri needs</strong>
           {checks === undefined && <p className="muted small">checking git, bash and the OS sandbox…</p>}
-          {checks === null && <p className="muted small">this turri cannot check the machine.</p>}
           {machineReady && <p className="muted small">git, bash and the OS sandbox are here.</p>}
           {machine.map((check) => (
             <div key={check.name} className="step-need">

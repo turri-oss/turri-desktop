@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalise } from "../engine/entries.mjs";
-import { clickMenu, expect, offers, tellChat, test } from "./app.ts";
+import { clickMenu, expect, tellChat, test } from "./app.ts";
 
 // Only what calls no model: slash commands that print, and the window's own.
 test.describe("the chat", () => {
@@ -54,8 +54,7 @@ test.describe("the chat", () => {
   });
 
   test("opens a concept clicked in the chat where the ***plain defines it", async ({ launched: { app, window } }) => {
-    // Where it is defined, from turri's graph: on a turri whose host entry gives it.
-    test.skip(!(await offers(window)).links, "the turri running gives the window no graph of the ***plain");
+    await window.locator(".tree-row").first().waitFor();
     await tellChat(app, window, "chat:message", { role: "assistant", text: "The :Greeter: greets whoever runs it." });
     await window.locator(".toolbar").getByRole("tab", { name: "preview" }).click();
     await window.locator(".prose .plain-concept", { hasText: ":Greeter:" }).click();
@@ -66,8 +65,7 @@ test.describe("the chat", () => {
   });
 
   test("offers the concepts the ***plain names as one is typed, and takes one", async ({ launched: { window } }) => {
-    // Concepts as turri reads them: on a turri whose host entry gives them.
-    test.skip(!(await offers(window)).concepts, "the turri running gives the window no concepts");
+    await window.locator(".tree-row").first().waitFor();
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await box.fill("what does :Gre");
     const offered = window.getByRole("listbox", { name: "concepts" });
@@ -250,7 +248,7 @@ test.describe("the chat", () => {
   });
 
   test("opens a new chat with ⌘T, as a tab, and closes it with ⌘W", async ({ launched: { app, window } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running has one chat");
+    await window.locator(".tree-row").first().waitFor();
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await tellChat(app, window, "chat:notify", { level: "info", text: "said in the first chat" });
     await box.fill("kept as it was");
@@ -280,7 +278,7 @@ test.describe("the chat", () => {
   });
 
   test("goes to the next chat with ctrl+tab and the one before with ctrl+shift+tab, round from the ends", async ({ launched: { app, window } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running has one chat");
+    await window.locator(".tree-row").first().waitFor();
     await window.locator(".chat-model").waitFor();
     const tabs = window.locator(".chat-tabs [role=tab]");
     await clickMenu(app, "New Chat");
@@ -303,7 +301,7 @@ test.describe("the chat", () => {
   });
 
   test("keeps a hidden chat's question until it is shown", async ({ launched: { app, window } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running has one chat");
+    await window.locator(".tree-row").first().waitFor();
     await window.locator(".chat-model").waitFor();
     const [first] = await window.evaluate(() => (window as unknown as { turri: { call: (method: string) => Promise<Array<{ id: string }>> } }).turri.call("chats"));
     await clickMenu(app, "New Chat");
@@ -331,7 +329,7 @@ test.describe("the chat", () => {
   });
 
   test("ends turri's session with ctrl+c in a chat doing nothing, as the terminal leaves turri - and its window closes", async ({ launched: { app, window } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running cannot end its session from a chat");
+    await window.locator(".tree-row").first().waitFor();
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await window.locator(".chat-model").waitFor();
     const closed = window.waitForEvent("close");
@@ -531,7 +529,7 @@ test.describe("turri's questions", () => {
   test.use({ stubModel: "asks" });
 
   test("are declined with ctrl+c, one after another, the turn going on", async ({ launched: { app, window, requests } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running cannot decline a question");
+    await window.locator(".tree-row").first().waitFor();
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await box.fill("ask me things");
     await box.press("Enter");
@@ -547,7 +545,7 @@ test.describe("turri's questions", () => {
   });
 
   test("are put away when their turn is stopped", async ({ launched: { window } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running does not say a question is over");
+    await window.locator(".tree-row").first().waitFor();
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await box.fill("ask me something");
     await box.press("Enter");

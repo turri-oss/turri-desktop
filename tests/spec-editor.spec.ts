@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, offers, test } from "./app.ts";
+import { expect, test } from "./app.ts";
 import { keys } from "./keys.ts";
 
 /** A functional spec's mark in the gutter, by its func-id. */
@@ -120,8 +120,7 @@ test.describe("the spec editor", () => {
   });
 
   test("colours code - a resource the ***plain links - in its palette, its two layers alike", async ({ launched: { window, project, spec } }) => {
-    // The tree shows a resource the ***plain links: on a turri whose graph gives them.
-    test.skip(!(await offers(window)).resources, "the turri running gives no linked resources in its graph");
+    await window.locator(".tree-row").first().waitFor();
     mkdirSync(join(project, "resources"));
     writeFileSync(join(project, "resources", "database.yaml"), '# where the greetings are kept\ntables:\n  greetings:\n    name: "greeting"\n    rows: 3\n');
     writeFileSync(spec, readFileSync(spec, "utf8").replace("greets the person running it.", "greets the person running it, as [the database](resources/database.yaml) says."));
