@@ -1999,9 +1999,6 @@ code {
 /* The chats, as folder tabs in the header, + after them: the strip as wide as its tabs or
    the room there is, its tabs at its foot. The one shown is raised - its outline open at the bottom, over the header's line, its feet curving
    out into it - and of a piece with the chat below; the others are their titles alone. */
-.chat-tabs-room {
-  flex: 1;
-}
 .chat-tabs {
   flex: 0 1 auto;
   min-width: 0;

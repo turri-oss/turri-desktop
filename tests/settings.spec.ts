@@ -1,7 +1,7 @@
 import type { ElectronApplication, Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { clickMenu, expect, offers, test } from "./app.ts";
+import { clickMenu, expect, test } from "./app.ts";
 
 /** A menu item chosen: the window in front is sent its action, as the native menu sends it - once it is drawn, to hear it. */
 async function choose(app: ElectronApplication, page: Page, action: string) {
@@ -181,7 +181,7 @@ test.describe("a model setting", () => {
   test.use({ env: { OPENAI_API_KEY: "sk-test" } });
 
   test("offers every model of every provider signed in to - more than forty - grouped by provider", async ({ launched: { app, window: page } }) => {
-    test.skip(!(await offers(page)).settingChoices, "the turri running offers a setting's first forty values alone");
+    await page.locator(".tree-row").first().waitFor();
     await expect(page.locator(".chat-model")).toBeVisible();
     await choose(app, page, "project-settings");
     const model = page.getByRole("dialog", { name: "project settings" }).getByRole("combobox", { name: "harness-model", exact: true });
@@ -200,7 +200,7 @@ test.describe("a model setting", () => {
 
 test.describe("harness-model", () => {
   test("puts every chat on the model chosen - the ones open, not only the one it was chosen from, and the ones opened after", async ({ launched: { app, window: page } }) => {
-    test.skip(!(await offers(page)).chats, "the turri running has one chat");
+    await page.locator(".tree-row").first().waitFor();
     await expect(page.locator(".chat-model")).toHaveText("claude-sonnet-5-5");
     const tabs = page.locator(".chat-tabs [role=tab]");
     await clickMenu(app, "New Chat");
@@ -282,7 +282,7 @@ test.describe("⌘R", () => {
 
 test.describe("the files' sidebar", () => {
   test("shows only the ***plain and the resources it links - no config, test scripts or what turri keeps", async ({ launched: { window: page, project, spec } }) => {
-    test.skip(!(await offers(page)).resources, "the turri running gives no linked resources in its graph");
+    await page.locator(".tree-row").first().waitFor();
     for (const dir of ["test_scripts", "plain_modules", ".turri", "resources", "notes"]) mkdirSync(join(project, dir), { recursive: true });
     writeFileSync(join(project, "test_scripts", "run_unittests.sh"), "#!/bin/sh\n");
     writeFileSync(join(project, "plain_modules", "hello.txt"), "built\n");

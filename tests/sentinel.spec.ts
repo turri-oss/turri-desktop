@@ -25,14 +25,6 @@ const pulse = (id: string, title: string, sequence: number) => ({
   failures: [],
 });
 
-/** Whether the turri running has a sentinel: on one without it, the window draws none of this. */
-async function hasSentinel(window: Page): Promise<boolean> {
-  await window.locator(".tree-row").first().waitFor();
-  return window.evaluate(() =>
-    (window as unknown as { turri: { call: (method: string) => Promise<{ offers: { sentinel?: boolean } }> } }).turri.call("summary").then((summary) => summary.offers.sentinel === true),
-  );
-}
-
 /** A notice as turri puts it, in the chat `chat`. */
 const notice = (chat: string, more: object = {}) => ({
   id: "n1",
@@ -147,7 +139,7 @@ test.describe("the sentinel", () => {
   });
 
   test("puts a notice in the sentinel's tab - not in the chat, nor the notifications - its actions as buttons that answer it", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const answers = await answersTaken(app);
     await transcript(app, window, [{ customType: "turri_notice", data: notice(chat) }]);
@@ -182,7 +174,7 @@ test.describe("the sentinel", () => {
   });
 
   test("shows a fix the sentinel made as a note - what it changed, as a diff - to put away, nothing to answer", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const answers = await answersTaken(app);
     const fix = notice(chat, {
@@ -216,7 +208,7 @@ test.describe("the sentinel", () => {
   });
 
   test("links a notice to its pulse, opened in regen - and its pulse's card to the notice, shown in the sentinel's tab", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     await app.evaluate(({ BrowserWindow }, job) => BrowserWindow.getAllWindows()[0]!.webContents.send("engine:job", job), pulse("j1", "the greeting by name", 1));
     await tellChat(app, window, "chat:notice", notice(chat, { job: "j1" }));
@@ -238,7 +230,7 @@ test.describe("the sentinel", () => {
   });
 
   test("answers a notice in the person's words, or dismisses it", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const answers = await answersTaken(app);
     await transcript(app, window, [
@@ -262,7 +254,7 @@ test.describe("the sentinel", () => {
   });
 
   test("offers to ignore what turri says may be left as it is for good - a gap in the ***plain - and only that", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const answers = await answersTaken(app);
     const gap = notice(chat, { id: "n2", severity: "warning", summary: "the ***plain does not say what happens to passwords over 72 bytes", ignorable: true });
@@ -281,7 +273,7 @@ test.describe("the sentinel", () => {
   });
 
   test("keeps a notice open, its buttons back, when turri refuses to ignore it", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     await answersTaken(app, "refused");
     const gap = notice(chat, { ignorable: true });
@@ -294,7 +286,7 @@ test.describe("the sentinel", () => {
   });
 
   test("leaves out the notices of the transcript that ended before - in the chat and the panel alike", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     await transcript(app, window, [
       { customType: "turri_notice", data: notice(chat) },
@@ -306,7 +298,7 @@ test.describe("the sentinel", () => {
   });
 
   test("says the sentinel's conclusions in its own tab - not in the chat - what it found only when something is wrong, linking what it did", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     await app.evaluate(({ BrowserWindow }, chats) => BrowserWindow.getAllWindows()[0]!.webContents.send("engine:chats", chats), [
       { id: chat, title: "new chat", status: "idle", shown: true },
@@ -329,7 +321,7 @@ test.describe("the sentinel", () => {
   });
 
   test("says in its tab what the sentinel is doing while it works - which clearing its notifications never takes away", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const tell = (event: string, to: string, data: unknown) => app.evaluate(({ BrowserWindow }, sent) => BrowserWindow.getAllWindows()[0]!.webContents.send(`engine:${sent.event}`, { chat: sent.to, data: sent.data }), { event, to, data });
     const send = (channel: string, data: unknown) => app.evaluate(({ BrowserWindow }, [channel, data]) => BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, data), [channel, data] as const);
@@ -362,7 +354,7 @@ test.describe("the sentinel", () => {
   });
 
   test("says it waits while a pulse's codebase is launched - paused, or before it is told of the next - never as stuck", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const tell = (event: string, to: string, data: unknown) => app.evaluate(({ BrowserWindow }, sent) => BrowserWindow.getAllWindows()[0]!.webContents.send(`engine:${sent.event}`, { chat: sent.to, data: sent.data }), { event, to, data });
     const send = (channel: string, data: unknown) => app.evaluate(({ BrowserWindow }, [channel, data]) => BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, data), [channel, data] as const);
@@ -406,7 +398,7 @@ test.describe("the sentinel", () => {
   });
 
   test("says a check it was asked is paused while its module is launched again - and no pulse it will never get as waiting", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const tell = (event: string, to: string, data: unknown) => app.evaluate(({ BrowserWindow }, sent) => BrowserWindow.getAllWindows()[0]!.webContents.send(`engine:${sent.event}`, { chat: sent.to, data: sent.data }), { event, to, data });
     const send = (channel: string, data: unknown) => app.evaluate(({ BrowserWindow }, [channel, data]) => BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, data), [channel, data] as const);
@@ -434,7 +426,7 @@ test.describe("the sentinel", () => {
   });
 
   test("shows what the sentinel did of each pulse in that pulse's card in regen, opened from a conclusion's notification", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     const tell = (event: string, to: string, data: unknown) => app.evaluate(({ BrowserWindow }, sent) => BrowserWindow.getAllWindows()[0]!.webContents.send(`engine:${sent.event}`, { chat: sent.to, data: sent.data }), { event, to, data });
     const send = (channel: string, data: unknown) => app.evaluate(({ BrowserWindow }, [channel, data]) => BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, data), [channel, data] as const);
@@ -481,7 +473,7 @@ test.describe("the sentinel", () => {
   });
 
   test("has no tab: the chat's tabs are the person's alone", async ({ launched: { app, window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const chat = await shownChat(window);
     await app.evaluate(({ BrowserWindow }, chats) => BrowserWindow.getAllWindows()[0]!.webContents.send("engine:chats", chats), [
       { id: "s", title: "sentinel", status: "working", shown: false, role: "sentinel" },
@@ -495,7 +487,7 @@ test.describe("the sentinel", () => {
   });
 
   test("is a setting of the project's, turned off through /settings, and has a model of its own", async ({ launched: { app, window, project } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     await window.locator(".chat-model").waitFor();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send("menu", "project-settings"));
     const sheet = window.getByRole("dialog", { name: "project settings" });
@@ -514,7 +506,7 @@ test.describe("the sentinel", () => {
   });
 
   test("refuses a notice's answer of no shape it has", async ({ launched: { window } }) => {
-    test.skip(!(await hasSentinel(window)), "the turri running has no sentinel");
+    await window.locator(".tree-row").first().waitFor();
     const tried = (answer: unknown) =>
       window.evaluate(
         (given) =>

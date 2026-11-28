@@ -203,8 +203,6 @@ export function Chat(props: {
   chats: ChatInfo[];
   /** The chats with a question waiting. */
   asking: Set<string>;
-  /** Whether the turri running opens more chats than one. */
-  canOpen: boolean;
   onNewChat: () => void;
   onShowChat: (id: string) => void;
   onCloseChat: (id: string) => void;
@@ -461,7 +459,7 @@ export function Chat(props: {
     >
       {dropping && <div className="chat-drop">drop to attach to your message</div>}
       <div className="titlebar-space chat-top">
-        {props.canOpen ? <ChatTabs {...props} /> : <span className="chat-tabs-room" />}
+        <ChatTabs {...props} />
         <button className="icon-button" onClick={props.onClose} title={`hide the chat (${keys("J")})`}>
           <Icon name="x" />
         </button>

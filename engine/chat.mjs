@@ -1,38 +1,38 @@
 // The conversations: pi's agent sessions with turri in them - the same chats `turri` opens in the terminal, their tools,
-// slash commands, rules and skills - with the window in place of the terminal. A turri session holds several (its
-// createTurri), each its own history and model on the session's one job registry and work loop; a turri without it
-// (0.1.16 and before) has one, its extension loaded here. What turri would draw in the terminal (dialogs, notices, the
-// working line) comes here as UI calls and goes to the window as events, each with the chat it is of.
-import turri from "./turri.mjs";
+// slash commands, rules and skills - with the window in place of the terminal. One turri session a project (the core's
+// createTurri), holding up to nine chats, each its own history and model on the session's one job registry and work
+// loop. The window is the session's front end (the core's Frontend): what turri would put to a person - its questions,
+// pi's dialogs, its notices and its working line - comes here as UI calls and events, and goes to the window as events,
+// each with the chat it is of.
+import { core, system } from "./turri.mjs";
 import { browserExtension, browserTools } from "./browser.mjs";
 import { terminalExtension, terminalTools } from "./terminal.mjs";
-import { APP_SURFACE, SENTINEL, SENTINEL_SURFACE, withWhere } from "./app.mjs";
+import { APP_SURFACE, SENTINEL_SURFACE, withWhere } from "./app.mjs";
 import { APP_ACTION, APP_CHANGES, APP_COMMAND, APP_DECISION, entryItem, noticeDecision, normalise, transcript } from "./entries.mjs";
-import { CLAUDE_CODE } from "./auth.mjs";
+import { viaClaudeCode } from "./auth.mjs";
+import { progressView } from "./progress.mjs";
 
-const { pi } = turri;
-
-/** Whether the turri running holds several chats: the window offers them only then. */
-export const MANY_CHATS = typeof turri.createTurri === "function";
-
-export { SENTINEL };
+/** How soon after a ctrl+c that stopped something another one is taken as part of it - and does nothing more. */
+const INTERRUPT_SETTLE_MS = 500;
 
 /**
- * Start turri's session in `cwd`, with its first chat. `host` is what turri tells of its jobs (TurriHost); `emit`
- * sends an event to the window; `ask` puts a question of a chat's to the person there and resolves with the answer
- * (undefined when they dismiss it); `browser` and `terminal` ask the window's preview - its browser pane, its terminal -
- * for one of the browser or terminal tools' actions; `whereNow` says what the person has open in the window; `onStep`
- * is called as each tool of a chat ends, and as it settles; `onChats` with the chats, as they change; `replies` is told
- * as each reply of a chat's begins and ends, and gives what it changed of the ***plain (engine.mjs).
+ * Start turri's session in the folder the engine works in, with its first chat. `client` says who runs it - the app, its
+ * version - for turri's banner and ledger; `emit` sends an event to the window; `onEvent` hears every event of the
+ * session's, after what is the chats' own is done here; `ask` puts a question of a chat's to the person there and resolves
+ * with the answer (undefined when they dismiss it); `browser` and `terminal` ask the window's preview - its browser pane,
+ * its terminal - for one of the browser or terminal tools' actions; `whereNow` says what the person has open in the
+ * window; `harnessModel` what the project's chats talk on; `reveal` shows what turri asks the window to (`/pulses`);
+ * `onStep` is called as each tool of a chat ends, and as it settles; `onChats` with the chats, as they change; `replies`
+ * is told as each reply of a chat's begins and ends, and gives what it changed of the ***plain (engine.mjs).
  */
-export async function startSession({ cwd, harnessModel, host, emit, ask, browser, terminal, whereNow, onStep, onChats, replies }) {
+export async function startSession({ client, emit, onEvent, ask, browser, terminal, whereNow, harnessModel, reveal, onStep, onChats, replies }) {
   process.env.PI_SKIP_VERSION_CHECK = "1";
   /** The chats the window is told of, by id. */
   const chats = new Map();
   /** A chat's events, each with its id. */
   const says = (id) => (event, data) => emit(event, { chat: id, data });
-  /** The chat an extension's event is of, by its session - the one there is, on a turri with one. */
-  const chatFor = (ctx) => [...chats.values()].find((each) => each.session.sessionManager === ctx?.sessionManager) ?? (chats.size === 1 ? [...chats.values()][0] : undefined);
+  /** The chat an extension's event is of, by its session. */
+  const chatFor = (ctx) => [...chats.values()].find((each) => each.session.sessionManager === ctx?.sessionManager);
   // The window is told when a chat's model changes - /settings switches it as it runs.
   const modelWatch = (api) =>
     api.on("model_select", ({ model }, ctx) => {
@@ -50,33 +50,56 @@ export async function startSession({ cwd, harnessModel, host, emit, ask, browser
       await chatFor(ctx)?.said(event.message);
     });
   };
-  // Nothing reaches a model from a chat that cannot be on harness-model: what is typed, a skill, a prompt template, what a
-  // command sends - pi hears each as input after the extension commands, which run, and before anything is sent.
-  const reachGuard = (api) =>
+  // A Claude subscription is left out of the app (auth.mjs): a project whose harness-model is Claude Code's has its
+  // chats send nothing to a model, as turri itself refuses a harness-model it cannot reach - what is typed, a skill, a
+  // prompt template, what a command sends: pi hears each as input after the extension commands, which run.
+  const subscriptionGuard = (api) =>
     api.on("input", (_event, ctx) => {
       const chat = chatFor(ctx);
       return chat?.refused() ? { action: "handled" } : { action: "continue" };
     });
-  // turri is told it is in the app: the window's views in place of the terminal's, and what the person has open now.
-  const told = { surface: APP_SURFACE, systemPrompt: (prompt) => withWhere(prompt, whereNow()) };
   // The preview's tools, made once: every chat has them, and the sentinel - which turri refuses any tool not its own or
   // given it - is given the same, to test what is launched with. pi keeps the first registered under a name, so in its chat
   // the two are one.
   const browsing = browserTools(browser);
   // A command line turri types at the terminal's prompt is checked as one it runs: it installs nothing.
-  const trying = terminalTools(terminal, { machineChange: turri.machineChange, machineChangeReason: turri.machineChangeReason });
-  const extensions = [browserExtension(browsing), terminalExtension(trying), modelWatch, reachGuard, replyBegun];
+  const trying = terminalTools(terminal, { machineChange: system.machineChange, machineChangeReason: system.machineChangeReason });
+  const extensions = [browserExtension(browsing), terminalExtension(trying), modelWatch, subscriptionGuard, replyBegun];
+
+  /** Each chat's role, as turri tells of it: the sentinel's, or none - a chat the person talks in. */
+  const roles = new Map();
   const follow = (id, session, earlier) => {
-    const chat = followChat({ id, session, harnessModel, emit: says(id), sendWhole: emit, onStep, replies, earlier });
+    const chat = followChat({ id, session, harnessModel, person: () => roles.get(id) === undefined, emit: says(id), sendWhole: emit, onStep, replies, earlier });
     chats.set(id, chat);
     return chat;
+  };
+  /**
+   * What turri says now of a chat that cannot be on harness-model (`outOfReach`): it says it as the chat opens, before
+   * the chat is followed here, and the `outOfReach` event after that only as it changes.
+   */
+  const outOfReachOf = (id) => {
+    try {
+      return turri.chats.get(id)?.outOfReach() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  /** A chat's session as turri has it now - none while it is still opening, or once it is closed. */
+  const sessionOf = (id) => {
+    try {
+      return turri.chats.get(id)?.session;
+    } catch {
+      return undefined;
+    }
   };
   /**
    * A chat's session replaced, its id kept - the sentinel's, fresh for each pulse it checks: the new one followed in place
    * of the old, after what the old one said - its earlier pulses - which the window keeps showing in regen. The old one
    * is let go by then: what it said is read while it still can be, else left out.
    */
-  const renewed = (id, fresh) => {
+  const renewed = (id) => {
+    const fresh = sessionOf(id);
+    if (fresh === undefined) return;
     const before = chats.get(id);
     let earlier = [];
     try {
@@ -84,131 +107,131 @@ export async function startSession({ cwd, harnessModel, host, emit, ask, browser
     } catch {
       /* let go with nothing left to read */
     }
-    if (before !== undefined) spentBefore[whose(id)] += before.spent();
     before?.stop();
-    follow(id, fresh, earlier);
+    follow(id, fresh, earlier).reach(outOfReachOf(id));
   };
-  /**
-   * What the chats let go of had spent - each closed, and the sentinel's conversations before its current one - by
-   * whose it was: still what the session has spent.
-   */
-  const spentBefore = { chat: 0, sentinel: 0 };
-  /** Each chat's role, as turri told of it: the sentinel's, or none - a chat the person talks in. */
-  const roles = new Map();
-  const whose = (id) => (roles.get(id) === "sentinel" ? "sentinel" : "chat");
-  /** What the chats have spent since the session started - their own models' calls - the person's and the sentinel's. */
-  const spending = () => {
-    const now = { ...spentBefore };
-    for (const chat of chats.values()) now[whose(chat.id)] += chat.spent();
-    return now;
-  };
-
-  if (!MANY_CHATS) return oneChat({ cwd, host, told, extensions, ask, says, follow, onChats, spending });
-
-  const session = await turri.createTurri({
-    ...told,
-    onJobChange: host.onJobChange,
-    onPlanChange: host.onPlanChange,
-    // Each launch as it is asked for, starts and ends - after a pulse, or the chat's: the window shows what runs.
-    onLaunch: host.onLaunch,
-    // A chat's questions, put in the window - a choice of options, or words to type - with the chat they are of. Each is
-    // turri's to decline (ctrl+c), and over when its signal says so - declined, or its turn stopped.
-    dialogs: (id) => ({
-      select: (title, options, context, _at, given) => ask(id, { kind: "select", title, options, message: context }, { turri: true, signal: given?.signal }),
-      input: (title, context, given) => ask(id, { kind: "input", title, message: context }, { turri: true, signal: given?.signal }),
-    }),
-    uiContext: (id) => uiContext({ emit: says(id), ask: (question, signal) => ask(id, question, { signal }) }),
-    extensions,
-    // The sentinel's notices - each drawn as a card in the chat it names, and answered there - and its conclusions.
-    ...(SENTINEL
-      ? {
-          // Its tools, and where the person watches it use them: a turri before sentinel.surface takes the tools alone.
-          sentinel: { tools: [...browsing, ...trying], surface: SENTINEL_SURFACE },
-          onNotice: (notice) => emit("chat:notice", { chat: notice.chat, data: notice }),
-          onNoticeOver: (notice) => emit("chat:noticeOver", { chat: notice.chat, data: notice }),
-          onConcluded: (conclusion) => emit("chat:concluded", { chat: conclusion.chat, data: conclusion }),
-          // A pulse that landed and the sentinel's conclusions are the window's to say - its notifications: the person's
-          // chat is told, for when they ask, but starts no turn to say it again. A turri before pulseEndsShown says it there.
-          pulseEndsShown: true,
-          // The sentinel starting a pulse in a fresh conversation: its new session followed (a turri before it keeps one).
-          onChatSession: renewed,
-        }
-      : {}),
-  });
   // The chats as turri tells of them: one closed let go, and one opened followed - whoever opened it. turri opens the
   // sentinel's itself, in the background, as a pulse finishes: followed here, or the window would have its tab and none
-  // of what it says. Its model is turri's to choose (models.sentinel), so it is not put on harness-model. One turri
-  // lists while it is still opening - its session not made yet, and something else changing meanwhile - is left out:
-  // the window hears of it once it is followed, and asks of it only then.
-  const followed = () => session.chats().filter((chat) => chats.has(chat.id));
+  // of what it says. One turri lists while it is still opening - its session not made yet - is left out: the window hears
+  // of it once it is followed, and asks of it only then.
+  const followed = () => turri.chats.list().filter((chat) => chats.has(chat.id));
   const tell = () => {
-    const now = session.chats();
+    const now = turri.chats.list();
     for (const [id, chat] of chats) {
       if (now.some((each) => each.id === id)) continue;
-      spentBefore[whose(id)] += chat.spent();
+      chat.stop();
       chats.delete(id);
     }
     for (const info of now) {
       roles.set(info.id, info.role);
-      const opened = chats.has(info.id) ? undefined : session.session?.(info.id);
-      if (opened !== undefined) follow(info.id, opened);
+      const opened = chats.has(info.id) ? undefined : sessionOf(info.id);
+      if (opened !== undefined) follow(info.id, opened).reach(outOfReachOf(info.id));
     }
     onChats(followed());
   };
-  session.onChats(tell);
 
+  /** What of the session's events is the chats': each said to the window of the chat it is of. */
+  const heard = (event) => {
+    switch (event.type) {
+      case "chats":
+        return turri !== undefined && tell();
+      case "chatSession":
+        return turri !== undefined && renewed(event.chat);
+      case "outOfReach":
+        return chats.get(event.chat)?.reach(event.outOfReach);
+      // A skill's place in its phases, as the window draws it above the chat's message box: null as it ends.
+      case "skillProgress":
+        return emit("chat:progress", { chat: event.chat ?? turri?.chats.focused(), data: progressView(event.progress) });
+      // The sentinel's notices - each drawn as a card in the chat it names, and answered there - and its conclusions.
+      case "notice":
+        return emit("chat:notice", { chat: event.notice.chat, data: event.notice });
+      case "noticeOver":
+        return emit("chat:noticeOver", { chat: event.notice.chat, data: event.notice });
+      case "concluded":
+        return emit("chat:concluded", { chat: event.chat, data: { ...event.conclusion, chat: event.chat } });
+    }
+  };
+
+  let turri;
+  turri = await core.createTurri({
+    client,
+    frontend: {
+      // turri is told it is in the app: the window's views where the terminal's would be, and what the person has open now.
+      surface: APP_SURFACE,
+      systemPrompt: (prompt) => withWhere(prompt, whereNow()),
+      extensions,
+      // A chat's questions, put in the window - a choice of options, or words to type - with the chat they are of: one
+      // asked outside any chat in the chat shown. Each is turri's to decline (ctrl+c), and over when its signal says so -
+      // declined, or its turn stopped.
+      ask: (question, { chat, signal }) =>
+        ask(chat ?? turri?.chats.focused() ?? followed()[0]?.id, { kind: question.kind, title: question.title, ...(question.kind === "select" ? { options: question.options } : {}), message: question.context }, { turri: true, signal }),
+      // turri makes each chat's pi session, and the window answers what its extensions ask of the UI.
+      sessions: { kind: "managed", ui: (id) => uiContext({ emit: says(id), ask: (question, signal) => ask(id, question, { signal }) }) },
+      reveal,
+      // A pulse that landed and the sentinel's conclusions are the window's to say - its notifications: the person's
+      // chat is told, for when they ask, but starts no turn to say it again. The sentinel's notices are its cards.
+      shows: { pulseEnds: true, notices: true },
+      // The sentinel's tools, and where the person watches it use them.
+      sentinel: { tools: [...browsing, ...trying], surface: SENTINEL_SURFACE },
+    },
+    onEvent: (event) => {
+      heard(event);
+      onEvent(event);
+    },
+  });
+
+  /** The chat shown's id, as turri has it - the first followed when it has none. */
+  const shownId = () => turri.chats.focused() ?? followed()[0]?.id;
   const open = async () => {
-    const info = await session.openChat();
-    const chat = chats.get(info.id) ?? follow(info.id, info.session);
-    await chat.onHarnessModel();
+    const chat = await turri.chats.open();
+    if (!chats.has(chat.id)) follow(chat.id, chat.session).reach(outOfReachOf(chat.id));
     tell();
-    return info.id;
+    return chat.id;
   };
   // Made after the session tells of its chats: each is followed as it is opened.
   await open();
+  /** When the last ctrl+c stopped something: one straight after it does nothing more. */
+  let lastStop = 0;
   return {
-    jobs: () => session.jobs,
-    loop: () => loopOf(session),
-    canOpen: true,
+    session: turri,
     chats: followed,
     chat: (id) => chats.get(id),
-    shown: () => chats.get(followed().find((chat) => chat.shown)?.id) ?? [...chats.values()][0],
+    shown: () => chats.get(shownId()) ?? [...chats.values()][0],
     open,
-    close: (id) => session.closeChat(id),
-    focus: (id) => session.focus(id),
-    // ctrl+c, as turri's terminal has it - on a turri without it (before its interrupt), what a turn's stop does.
-    interrupt: (id) => (typeof session.interrupt === "function" ? session.interrupt(id) : stopOnly(chats.get(id))),
-    // ctrl+c at a question of turri's: declined - on a turri that can (its decline), else not at all.
-    canDecline: typeof session.decline === "function",
-    decline: (id) => session.decline(id),
-    notices: () => (SENTINEL ? session.notices() : []),
+    close: (id) => turri.chats.close(id),
+    focus: (id) => turri.chats.focus(id),
+    /**
+     * ctrl+c, as turri's terminal has it: what the chat is doing stopped (`stopped`); one doing nothing straight after
+     * that, nothing (`ignored`); else turri's session ended, every chat with it (`ended`).
+     */
+    interrupt: async (id) => {
+      const chat = turri.chats.get(id);
+      if (chat === undefined) return "missing";
+      if ((await chat.stop()) === "stopped") {
+        lastStop = Date.now();
+        return "stopped";
+      }
+      if (Date.now() - lastStop < INTERRUPT_SETTLE_MS) return "ignored";
+      await turri.dispose();
+      return "ended";
+    },
+    // ctrl+c at a question of turri's: declined - every one it asks, the turn going on.
+    decline: (id) => turri.chats.get(id)?.decline(),
     // What the person decided, kept in the chat it sets to work as their box - written before turri's own hidden message
     // for the turn, so it comes first - then answered.
     answerNotice: (id, answer) => {
-      const notice = session.notices().find((each) => each.id === id);
+      const notice = turri.notices.list().find((each) => each.id === id);
       const decided = noticeDecision(notice, answer);
       if (decided !== undefined) chats.get(notice.chat)?.decided(decided);
-      return session.answer(id, answer);
+      return turri.notices.answer(id, answer);
     },
-    // A setting's values whole - every model signed in to, not the forty a terminal's autocomplete shows - on a turri
-    // that gives them (its settingChoices).
-    settingChoices: typeof session.settingChoices === "function" ? (key, typed) => session.settingChoices(key, typed) : undefined,
-    // Conformance tests turned on, as /conform does before it tests - where the module's value comes from, the chats'
-    // conform no longer refused - on a turri that can (its turnOnConformanceTests).
-    turnOnConformanceTests: typeof session.turnOnConformanceTests === "function" ? (plainFile) => session.turnOnConformanceTests(plainFile) : undefined,
-    // The sentinel asked to check functional specs in what is launched of a module - on a turri that can (its check).
-    check: typeof session.check === "function" ? (request) => session.check(request) : undefined,
-    spending,
-    dispose: () => session.dispose(),
+    /** The person's chats put on harness-model as it is now - after a sign-in, or a change of it - each not on it yet. */
+    onHarnessModel: async () => {
+      await turri.chats.onHarnessModel();
+      for (const chat of chats.values()) chat.reach(outOfReachOf(chat.id));
+    },
+    dispose: () => turri.dispose(),
   };
-}
-
-/** ctrl+c on a turri that cannot end its session from it: a chat at work stopped, one doing nothing left as it is. */
-async function stopOnly(chat) {
-  if (chat === undefined) return "missing";
-  if (!busy(chat.session)) return "ignored";
-  await chat.abort();
-  return "stopped";
 }
 
 /** Whether a chat is doing something ctrl+c would stop: a turn, a ! command, a compaction, a retry. */
@@ -216,113 +239,43 @@ export function busy(session) {
   return session.isStreaming || session.isBashRunning || session.isCompacting || session.isRetrying;
 }
 
-/** The session's work loop, once a chat has made it - undefined before. */
-function loopOf(session) {
-  try {
-    return session.loop;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A turri of 0.1.16 and before: one chat, turri's extension loaded into it, its job registry and work loop handed over. */
-async function oneChat({ cwd, host, told, extensions, ask, says, follow, onChats, spending }) {
-  const ID = "1";
-  let registry;
-  let loop;
-  const extension = turri.createTurriExtension({
-    ...told,
-    onJobs: (made) => (registry = made),
-    onWorkLoop: (made) => {
-      loop = made;
-      host.onPlanChange?.();
-    },
-    onJobChange: host.onJobChange,
-    onPlanChange: host.onPlanChange,
-    dialogs: {
-      select: (title, options, context) => ask(ID, { kind: "select", title, options, message: context }, { turri: true }),
-      input: (title, context) => ask(ID, { kind: "input", title, message: context }, { turri: true }),
-    },
-  });
-  const loader = new pi.DefaultResourceLoader({ cwd, agentDir: pi.getAgentDir(), extensionFactories: [extension, ...extensions] });
-  await loader.reload();
-  const { session } = await pi.createAgentSession({ cwd, resourceLoader: loader, sessionManager: pi.SessionManager.create(cwd) });
-  const chat = follow(ID, session);
-  await chat.onHarnessModel();
-  // "tui": jobs run in the background and the chat stays free, as in the terminal.
-  await session.bindExtensions({
-    uiContext: uiContext({ emit: says(ID), ask: (question, signal) => ask(ID, question, { signal }) }),
-    mode: "tui",
-    onError: (error) => says(ID)("chat:notify", { level: "error", text: `${error.extensionPath ?? "extension"}: ${error.error ?? error.message ?? error}` }),
-  });
-  const info = () => [{ id: ID, title: "chat", status: session.isStreaming ? "working" : "idle", shown: true }];
-  session.subscribe((event) => (event.type === "agent_start" || event.type === "agent_settled") && onChats(info()));
-  onChats(info());
-  const one = () => {
-    throw new Error("This turri has one chat: a newer one opens more.");
-  };
-  return {
-    jobs: () => registry,
-    loop: () => loop,
-    canOpen: false,
-    chats: info,
-    chat: (id) => (id === ID ? chat : undefined),
-    shown: () => chat,
-    open: one,
-    close: one,
-    focus: () => {},
-    interrupt: (id) => stopOnly(id === ID ? chat : undefined),
-    canDecline: false,
-    notices: () => [],
-    spending,
-    dispose: async () => session.dispose(),
-  };
-}
-
 /**
  * One chat, as the window follows it: what its session does, sent as events, and what the window asks of it. `emit`
- * says an event of this chat's; `sendWhole` one of the window's own.
+ * says an event of this chat's; `sendWhole` one of the window's own. `person` says whether it is a chat the person
+ * talks in - not the sentinel's, whose model is turri's to choose (models.sentinel).
  */
-function followChat({ id, session, harnessModel, emit, sendWhole, onStep, replies, earlier = [] }) {
-  // The chat runs on harness-model, as `turri` starts pi with it - read from the project's config each time, so a chat
-  // opened after it changed starts on the new one - and is put on it after a sign-in, when it could not be before, and
-  // when it changes: every chat of the person's goes with it, not only the one /settings ran in. A model chosen in
-  // one chat stays until harness-model changes again.
-  let onHarness;
-  // harness-model as it cannot be reached here, while it cannot - no credentials for its provider, or no such model: the
-  // window says so, and the chat sends nothing to a model meanwhile. Never on another instead: pi's own choice is the
-  // first provider with credentials - an AWS account the person's shell has, say - billed there, unseen.
+function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep, replies, earlier = [] }) {
+  // harness-model as it cannot be reached here, while it cannot - no credentials for its provider, or no such model, as
+  // turri says (`outOfReach`); or Claude Code's, which the app leaves out: the window says so, and the chat sends nothing
+  // to a model meanwhile - turri refuses the one, this chat's guard the other.
+  let outOfReach = null;
   let unreachable = null;
-  const reach = (now) => {
+  /** The provider's name, as pi lists it: the window says it. */
+  const nameOf = (provider) => {
+    try {
+      return session.modelRuntime.getProviders?.().find((each) => each.id === provider)?.name ?? provider;
+    } catch {
+      return provider;
+    }
+  };
+  /** Whether harness-model is Claude Code's, which the app leaves out: what it is, as the window says it. */
+  const subscription = () => {
+    if (!person()) return null;
+    const wanted = (harnessModel() ?? "").replace(/:(off|minimal|low|medium|high|xhigh|max)$/, "");
+    return viaClaudeCode(wanted) ? { model: wanted, provider: null, name: nameOf("claude-code"), why: "subscription" } : null;
+  };
+  /** What the window says of it, told again when that changed: turri's `outOfReach` given, or as last told. */
+  const reach = (told = outOfReach) => {
+    outOfReach = told ?? null;
+    const now = subscription() ?? (outOfReach === null ? null : { model: outOfReach.model, provider: outOfReach.why === "signed-out" ? outOfReach.provider : null, name: nameOf(outOfReach.provider), why: outOfReach.why });
     if (JSON.stringify(now) === JSON.stringify(unreachable)) return;
     unreachable = now;
     emit("chat:unreachable", now);
   };
-  const onHarnessModel = async () => {
-    const wanted = harnessModel() ?? "";
-    const [spec, level] = splitLevel(wanted);
-    // Unset, or a thinking level alone: pi's own choice of model, as `turri` has it.
-    if (spec === "") return reach(null);
-    if (onHarness === wanted && unreachable === null) return;
-    const slash = spec.indexOf("/");
-    const provider = slash > 0 ? spec.slice(0, slash) : null;
-    const found = provider !== null && provider !== CLAUDE_CODE ? new pi.ModelRegistry(session.modelRuntime).find(provider, spec.slice(slash + 1)) : undefined;
-    if (found === undefined || !session.modelRuntime.hasConfiguredAuth(found.provider)) {
-      onHarness = undefined;
-      const name = session.modelRuntime.getProviders?.().find((each) => each.id === provider)?.name ?? provider;
-      const why = provider === CLAUDE_CODE ? "subscription" : found === undefined ? "unknown" : "signed-out";
-      return reach({ model: spec, provider: why === "signed-out" ? provider : null, name, why });
-    }
-    // On it already - the chat /settings ran in, switched by turri: not switched again.
-    if (session.model?.provider !== found.provider || session.model?.id !== found.id) await session.setModel(found);
-    onHarness = wanted;
-    reach(null);
-    if (level) session.setThinkingLevel(level);
-  };
-  /** Whether what would reach a model now is refused, harness-model out of reach: said in the chat when it is. */
+  /** Whether what would reach a model now is refused: said in the chat when it is. turri refuses and says its own. */
   const refused = () => {
-    if (unreachable === null) return false;
-    emit("chat:notify", { level: "error", text: `nothing was sent: ${unreachable.model}, the model this project talks to, cannot be reached here.` });
+    if (subscription() === null) return false;
+    emit("chat:notify", { level: "error", text: `nothing was sent: ${unreachable?.model ?? "harness-model"}, the model this project talks to, is a Claude subscription's - not offered here: choose another harness-model in the project's settings.` });
     return true;
   };
 
@@ -339,23 +292,11 @@ function followChat({ id, session, harnessModel, emit, sendWhole, onStep, replie
   let preparing = null;
   const prepared = () => ((preparing = null), emit("chat:preparing", { text: null }));
   const tellWaiting = () => emit("chat:actionsWaiting", waiting.map(({ kind, title, detail }) => ({ kind, title, ...(detail !== undefined ? { detail } : {}) })));
-  /** What it had cost when last read: what it spent, once its session is let go and can be read no more. */
-  let lastCost = 0;
   /** How full the conversation's context is, and what it has cost - its own model's calls, not the pulses'. */
   const stats = () => {
     const usage = session.getContextUsage();
     const { cost, tokens } = session.getSessionStats();
-    lastCost = cost;
     return { percent: usage?.percent ?? null, tokens: usage?.tokens ?? null, contextWindow: usage?.contextWindow ?? null, cost, spent: tokens.total };
-  };
-  /** What its model's calls have cost so far. */
-  const spent = () => {
-    try {
-      lastCost = session.getSessionStats().cost;
-    } catch {
-      /* let go: what it had spent when last read */
-    }
-    return lastCost;
   };
   const tellStats = () => emit("chat:stats", stats());
   /** What waited to be heard, when the turn is stopped: never heard, but put back in the message box, as pi's terminal puts it back in its editor. */
@@ -454,7 +395,7 @@ function followChat({ id, session, harnessModel, emit, sendWhole, onStep, replie
     session,
     /** What it said - after what its sessions before said, the sentinel's earlier pulses: each a session of its own. */
     history: () => [...earlier, ...transcript(session)],
-    /** Followed no more: its session replaced by a new one, under the same id. */
+    /** Followed no more: its session replaced by a new one, under the same id, or closed. */
     stop: () => ((followed = false), unsubscribe()),
     /** The checkpoint of the reply under way, once taken - at once when there is none. */
     begun: () => reply ?? undefined,
@@ -473,25 +414,29 @@ function followChat({ id, session, harnessModel, emit, sendWhole, onStep, replie
     queued: () => [...session.getSteeringMessages(), ...session.getFollowUpMessages()],
     /**
      * Say something to turri: a slash command runs at once, even while it is answering, as in pi's terminal; anything
-     * else said while it answers waits, and it hears it after its turn. /login
-     * and /logout are pi's terminal's alone - typed here they would go to the model as words - so they open the
-     * window's sign-in sheet instead, on the provider named if one is. /pulses opens turri's side panel, drawn only in a
-     * terminal: the window shows its regen view instead. Images attached go with it, for the model to see.
+     * else said while it answers waits, and it hears it after its turn. /login and /logout are pi's terminal's alone -
+     * typed here they would go to the model as words - so they open the window's sign-in sheet instead, on the provider
+     * named if one is. /pulses opens the window's regen view, as turri asks the window to (Frontend.reveal). Images
+     * attached go with it, for the model to see.
      */
     send: (text, images = []) => {
       const signIn = /^\/(?:login|logout)(?:\s+(\S+))?\s*$/.exec(text.trim());
       if (signIn !== null) return sendWhole("auth:open", { provider: signIn[1] ?? null });
-      if (text.trim() === "/pulses") return sendWhole("regen:open", null);
       const run = session.prompt(text, { streamingBehavior: "followUp", ...(images.length > 0 ? { images } : {}) });
       Promise.resolve(run).catch((error) => emit("chat:notify", { level: "error", text: error instanceof Error ? error.message : String(error) }));
     },
     /**
      * Ask turri what a button of the window's asks, in the person's place: its prompt goes as their words - heard after
      * the turn, said while it answers - and the chat shows the button's kind and what it asked (`APP_ACTION`), not the
-     * prompt. A chat it begins is named by what it asked, as one the person begins is by their first words.
+     * prompt. A chat it begins is named by what it asked, as one the person begins is by their first words. Nothing is
+     * sent while harness-model cannot be reached: a custom message is no input turri refuses, so it is refused here.
+     * core-gap: turri should refuse a turn a front end's own custom message starts (`sendCustomMessage` with
+     * `triggerTurn`) while harness-model cannot be reached, as it refuses what is typed - else it reaches pi's own choice of
+     * model - or offer a way to send a front end's action as the person's words that it refuses alike.
      */
     act: ({ kind, title, detail, prompt }) => {
       if (refused()) return;
+      if (unreachable !== null) return void emit("chat:notify", { level: "error", text: `nothing was sent: ${unreachable.model}, the model this project talks to, cannot be reached here.` });
       if (session.messages.length === 0 && !session.sessionManager.getSessionName?.()) session.setSessionName?.(title);
       if (session.isStreaming) (waiting = [...waiting, { kind, title, detail }]), tellWaiting();
       const message = { customType: APP_ACTION, content: prompt, display: true, details: { kind, title, ...(detail !== undefined ? { detail } : {}) } };
@@ -543,25 +488,17 @@ function followChat({ id, session, harnessModel, emit, sendWhole, onStep, replie
       restore();
     },
     restore,
-    onHarnessModel,
+    reach,
     refused,
     /** harness-model as it cannot be reached here - what, and why - or null. */
     unreachable: () => unreachable,
     model: () => (session.model ? `${session.model.provider}/${session.model.id}` : null),
     stats,
-    spent,
   };
-}
-
-function splitLevel(spec) {
-  const match = /^(.*):(off|minimal|low|medium|high|xhigh|max)$/.exec(spec);
-  return match ? [match[1], match[2]] : [spec, undefined];
 }
 
 /** What turri's extension asks of the UI, answered by the window - and what only a terminal could do, let pass. */
 function uiContext({ emit, ask }) {
-  /** The components the extension has drawn, by their widget's key: each stopped when it is replaced or cleared. */
-  const widgets = new Map();
   const theme = new Proxy(
     {},
     { get: (_target, key) => (key === "fg" || key === "bg" ? (_colour, text) => text : (text) => text) },
@@ -576,14 +513,8 @@ function uiContext({ emit, ask }) {
     notify: (message, type = "info") => emit("chat:notify", { level: type, text: message }),
     setStatus: (key, text) => emit("chat:status", { key, text: text ?? null }),
     setWorkingMessage: (message) => emit("chat:working", { text: message ?? null }),
+    // A widget of lines, shown as it is; a component of an extension's own, drawn in a terminal, has no window form.
     setWidget: (key, content) => {
-      widgets.get(key)?.();
-      widgets.delete(key);
-      if (key === SKILL_WIDGET) {
-        if (typeof content === "function") widgets.set(key, skillProgress(content, theme, emit));
-        else emit("chat:progress", null);
-        return;
-      }
       if (content === undefined || Array.isArray(content)) emit("chat:widget", { key, lines: content ?? null });
     },
     setTitle: () => {},
@@ -594,59 +525,10 @@ function uiContext({ emit, ask }) {
     setTheme: () => ({ success: false }),
     onTerminalInput: () => () => {},
     /**
-     * A component of the extension's own, drawn in the terminal - a panel, a picker. ask_user's questions come through
-     * the host's dialogs instead (engine.mjs); the rest have no window form yet, and are closed at once.
+     * A component of an extension's own, drawn in the terminal - a panel, a picker. turri's questions come through the
+     * front end's `ask` instead; the rest have no window form yet, and are closed at once.
      */
     custom: () => Promise.resolve(undefined),
   };
   return new Proxy(known, { get: (target, key) => (key in target ? target[key] : () => undefined) });
-}
-
-/** The widget turri's extension draws above the input while a skill runs: its phases, and where it is in them. */
-const SKILL_WIDGET = "turri-skill";
-/** Wide enough that the line has every phase, not the compact form a narrow terminal gets. */
-const WIDE = 1000;
-
-/**
- * A skill's progress, as the window draws it: the extension draws it as a terminal component - one line of its phases,
- * done, current and to come, and one of what the phase it is in does - so the component is drawn here, plain, and its
- * lines read back. It is drawn again whenever it asks to be (its spinner, once a second), and the window told when
- * what it says changes: the skill, its phases and their state, where it is, and what that phase does.
- */
-function skillProgress(factory, theme, emit) {
-  let said;
-  let component;
-  const draw = () => {
-    let lines;
-    try {
-      lines = component.render(WIDE);
-    } catch {
-      return;
-    }
-    const progress = readProgress(lines);
-    const text = JSON.stringify(progress);
-    if (text === said) return;
-    said = text;
-    emit("chat:progress", progress);
-  };
-  component = factory({ requestRender: draw }, theme);
-  draw();
-  return () => {
-    component.dispose?.();
-    emit("chat:progress", null);
-  };
-}
-
-/**
- * The progress line read back: `cultivate   ✓ check ━━━━ ⠋ build ──── ○ publish   phase 2 of 3`, and
- * under it `build - what this phase does`. A skill of one phase is its spinner and name.
- */
-function readProgress([line = "", under = ""]) {
-  const [head = "", bar, where] = line.trim().split(/\s{3,}/);
-  if (where === undefined) return { skill: head.replace(/^\S+\s+/, ""), phases: [], where: bar ?? null, about: null };
-  const phases = bar.split(/ [━─]+ /).map((step) => ({
-    name: step.slice(2),
-    state: step.startsWith("✓") ? "done" : step.startsWith("○") ? "todo" : "now",
-  }));
-  return { skill: head, phases, where: where ?? null, about: under.trim() || null };
 }

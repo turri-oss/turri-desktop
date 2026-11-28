@@ -179,16 +179,6 @@ async function modelStub(scratch: string, project: string, mode: "silent" | "ask
 
 export { expect } from "@playwright/test";
 
-/** What of ***plain the turri running gives the window - its standard library, the graph, concepts - once the project is open. */
-export async function offers(window: Page): Promise<{ stdlib: boolean; links: boolean; concepts: boolean; resources: boolean; chats: boolean; settingChoices?: boolean }> {
-  await window.locator(".tree-row").first().waitFor();
-  return window.evaluate(() =>
-    (window as unknown as { turri: { call: (method: string) => Promise<{ offers: { stdlib: boolean; links: boolean; concepts: boolean; resources: boolean; chats: boolean; settingChoices?: boolean } }> } }).turri
-      .call("summary")
-      .then((summary) => summary.offers),
-  );
-}
-
 /** An event of the chat shown, sent to the window as the engine sends it - what a model would say, without one. */
 export async function tellChat(app: ElectronApplication, window: Page, event: string, data: unknown) {
   // The chat's model is read with its history: by then the engine has the chat. (Not when a question's card covers it.)

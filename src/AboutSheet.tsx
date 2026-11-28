@@ -13,7 +13,7 @@ function About() {
   if (info === null) return <Spinner />;
   const rows: Array<[string, string]> = [
     ["turri desktop", info.app],
-    ["turri", info.turri.from === "npm" ? `${info.turri.label} (@turri-dev/cli)` : `a clone, ${info.turri.label}`],
+    ["turri", info.turri.from === "npm" ? `${info.turri.label} (@turri-dev/core)` : `a clone of its core, ${info.turri.label}`],
     ["Electron", info.electron],
     ["Chromium", info.chromium],
     ["Node", info.node],

@@ -280,7 +280,7 @@ export function App() {
   /** The concepts the project's ***plain can name, for the chat to offer as one is typed: read again as a .plain changes. */
   const [concepts, setConcepts] = useState<Concept[]>([]);
   useEffect(() => {
-    if (project === null || !project.offers.concepts) return setConcepts([]);
+    if (project === null) return setConcepts([]);
     const read = () => void window.turri.call<Concept[]>("concepts").then(setConcepts, () => {});
     read();
     const offFiles = window.turri.on("engine:files", ({ paths }: { paths: string[] }) => paths.some((path) => path.endsWith(".plain")) && read());
@@ -583,7 +583,6 @@ export function App() {
   const newChat = useCallback(() => {
     if (project === null) return;
     setChatOpen(true);
-    if (!project.offers.chats) return say("this turri has one chat: a newer one opens more, side by side.");
     window.turri.call("openChat").catch((error) => say(engineSaid(error), "error"));
   }, [project, say]);
   /** A chat closed - ⌘W, as a browser closes a tab: its conversation is gone, its pulses run on. */
@@ -745,11 +744,6 @@ export function App() {
     void window.turri.doctor().then(setMachine).catch(() => {});
   }, [project?.dir]);
 
-  // The stdlib view only where the turri running gives the window its standard library: intent otherwise.
-  useEffect(() => {
-    if (view === "stdlib" && project !== null && !project.offers.stdlib) setView("spec");
-  }, [view, project]);
-
   /**
    * The text of a file a pulse's ***plain comes from, as turri's diff names it: the project's by its path in it, the
    * standard library's (`stdlib/...`) from turri's - the templates read once a project - or null when it is not there.
@@ -759,7 +753,6 @@ export function App() {
     async (rel: string): Promise<string | null> => {
       if (project === null) return null;
       if (rel.startsWith("stdlib/")) {
-        if (!project.offers.stdlib) return null;
         if (stdlibTexts.current?.dir !== project.dir)
           stdlibTexts.current = { dir: project.dir, texts: window.turri.call<StdlibModule[]>("stdlib").then((all) => new Map(all.map((module) => [`${module.name}.plain`, module.text]))) };
         return (await stdlibTexts.current.texts).get(rel) ?? null;
@@ -769,7 +762,7 @@ export function App() {
         () => null,
       );
     },
-    [project?.dir, project?.offers.stdlib],
+    [project?.dir],
   );
 
   /** A module a ***plain names, or one that names it: the standard library's in the stdlib view, the project's in intent. */
@@ -1046,7 +1039,6 @@ export function App() {
             chatId={chats.shownId}
             chats={chats.list}
             asking={chats.asking}
-            canOpen={project.offers.chats}
             onNewChat={newChat}
             onShowChat={showChat}
             onCloseChat={closeChat}
@@ -1163,7 +1155,7 @@ export function App() {
             {/* In the dive, no view: each comes back as it does from another view. */}
             {dive ? null : view === "preview" ? (
               // A sheet over the window would be under the pane: while one is open, the pane steps aside.
-              <PreviewView key={project.dir} dir={project.dir} covered={plan !== null || doctorOpen || signIn !== null || creating || choosing || conformingAgain || switching !== null || switcher || settingsOpen || projectSettingsOpen || about !== null || guide} pane={pane} onPane={openPane} specs={project.specs} launches={launchList} onTry={(action) => ((following.current = true), void act(action))} onSentinel={project.offers.check === true ? (module, funcIds) => void checkBySentinel(module, funcIds) : undefined} testing={testing && (testingIn === null || testingIn === pane)} testingIn={testing ? testingIn : null} tested={tested} />
+              <PreviewView key={project.dir} dir={project.dir} covered={plan !== null || doctorOpen || signIn !== null || creating || choosing || conformingAgain || switching !== null || switcher || settingsOpen || projectSettingsOpen || about !== null || guide} pane={pane} onPane={openPane} specs={project.specs} launches={launchList} onTry={(action) => ((following.current = true), void act(action))} onSentinel={(module, funcIds) => void checkBySentinel(module, funcIds)} testing={testing && (testingIn === null || testingIn === pane)} testingIn={testing ? testingIn : null} tested={tested} />
             ) : view === "stdlib" ? (
               <StdlibView
                 key={project.dir}

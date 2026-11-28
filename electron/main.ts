@@ -261,10 +261,6 @@ interface Workspace {
    * window once it shows the person's last.
    */
   chats: number;
-  /** Whether its turri opens more chats than one: ⌘T is offered only then. */
-  manyChats: boolean;
-  /** Whether its turri's session can look ahead - planning what Regenerate would run, starting nothing: Preview the Plan is offered only then. */
-  lookAhead: boolean;
   /** The project open in it, once one is. */
   readonly dir: string | undefined;
   /** The project being opened in it, while it is. */
@@ -470,8 +466,6 @@ function createWorkspace(): Workspace {
     running: 0,
     changed: false,
     chats: 0,
-    manyChats: false,
-    lookAhead: false,
     get dir() {
       return dir;
     },
@@ -495,7 +489,7 @@ function createWorkspace(): Workspace {
     engine?.kill();
     for (const { reject } of pending.values()) reject(new Error("The engine restarted."));
     pending.clear();
-    // Electron's own Node runs it: turri comes compiled, from the @turri-dev/cli package, so no other Node is needed.
+    // Electron's own Node runs it: turri comes compiled, from its core's package (@turri-dev/core), so no other Node is needed.
     // As installed it is always the package's turri: a TURRI_DEV in the person's shell is left out.
     // The person's NODE_OPTIONS are for their own Node, not Electron's, which exits (9) on a flag it does not take - as
     // --openssl-legacy-provider: the engine starts without them, and gives them back to what turri runs.
@@ -518,7 +512,7 @@ function createWorkspace(): Workspace {
     return new Promise((resolve, reject) => {
       child.on("message", (message: { id?: number; result?: unknown; error?: string; event?: string; data?: unknown; browser?: string; terminal?: string; params?: unknown }) => {
         if (message.event === "ready") {
-          // Which turri the engine runs - the package, or a clone's sources (TURRI_DEV) - said where the app was started.
+          // Which of turri's core the engine runs - the package, or a clone's sources (TURRI_DEV) - said where the app was started.
           console.log(`turri engine: Node ${(message.data as { node: string }).node}, turri from ${(message.data as { turri: string }).turri}`);
           return resolve();
         }
@@ -541,14 +535,13 @@ function createWorkspace(): Workspace {
         else call.resolve(message.result);
       });
       child.on("exit", (code) => {
-        reject(new Error(`The turri engine exited (${code})${said !== "" ? `: ${said}` : ""}.${!DEV ? "" : TURRI_DEV ? ` Is TURRI_DEV=${TURRI_DEV} a turri clone, with its packages installed (npm install there)?` : " Is @turri-dev/cli installed (npm install)?"}`));
+        reject(new Error(`The turri engine exited (${code})${said !== "" ? `: ${said}` : ""}.${!DEV ? "" : TURRI_DEV ? ` Is TURRI_DEV=${TURRI_DEV} a clone of turri's core, with its packages installed (npm install there)?` : " Is @turri-dev/core installed (npm install)?"}`));
         // One replaced by another, or stopped with its window, was stopped on purpose: only the current one's end is news.
         if (engine !== child || closed) return;
         engine = undefined;
         engineHasProject = false;
         workspace.running = 0;
         workspace.chats = 0;
-        workspace.lookAhead = false;
         showRunning();
         send("engine:exit", { code });
         buildMenu();
@@ -604,8 +597,6 @@ function createWorkspace(): Workspace {
       preview.dispose();
       terminal.setDir(next);
       const summary = await call("open", { dir: next });
-      workspace.manyChats = (summary as { offers: { chats?: boolean } }).offers.chats === true;
-      workspace.lookAhead = (summary as { offers: { lookAhead?: boolean } }).offers.lookAhead === true;
       dir = next;
       name = (summary as { name: string }).name;
       writeFileSync(RECENTS_FILE, JSON.stringify([next, ...recents().filter((other) => other !== next)].slice(0, RECENTS_KEPT)));
@@ -905,7 +896,7 @@ function buildMenu() {
         ...(MAC ? [{ role: "recentDocuments", submenu: [{ role: "clearRecentDocuments" }] } as MenuItemConstructorOptions] : []),
         { label: "New Window", accelerator: "CmdOrCtrl+Shift+N", click: () => void createWorkspace() },
         // ⌘T, as in a browser: a new chat with turri beside the others - a tab of the chat.
-        { label: "New Chat", accelerator: "CmdOrCtrl+T", click: menuAction("new-chat"), enabled: ready && front?.manyChats === true },
+        { label: "New Chat", accelerator: "CmdOrCtrl+T", click: menuAction("new-chat"), enabled: ready },
         { label: "Switch Project…", accelerator: "CmdOrCtrl+Shift+P", click: menuAction("switch-project") },
         { type: "separator" },
         { label: "Project Settings…", click: menuAction("project-settings"), enabled: ready },
@@ -957,7 +948,7 @@ function buildMenu() {
         { label: "Regenerate…", click: menuAction("regenerate-how"), enabled: ready },
         { label: "Regenerate What Changed", accelerator: "CmdOrCtrl+Shift+R", click: menuAction("regenerate"), enabled: ready && front?.changed === true },
         // A look ahead plans on turri's session's own loop: offered once it is up.
-        { label: "Preview the Plan", click: menuAction("look-ahead"), enabled: ready && front?.lookAhead === true },
+        { label: "Preview the Plan", click: menuAction("look-ahead"), enabled: ready },
         { label: "Write Conformance Tests", click: menuAction("conform"), enabled: ready },
         // From scratch: the module's tests folder, or its whole chain's, written again - the code untouched.
         { label: "Conform…", click: menuAction("conform-how"), enabled: ready },
@@ -1146,7 +1137,7 @@ ipcMain.handle("terminal:open", (event) => workspaceOf(event.sender).terminal.op
 ipcMain.handle("terminal:write", (event, data: string) => workspaceOf(event.sender).terminal.write(data));
 ipcMain.handle("terminal:resize", (event, cols: number, rows: number) => workspaceOf(event.sender).terminal.resize(cols, rows));
 ipcMain.handle("terminal:restart", (event) => workspaceOf(event.sender).terminal.restart());
-// Which turri the app runs - worked out once: it does not change while the app runs.
+// Which of turri's core the app runs - worked out once: it does not change while the app runs.
 const turri = turriVersion(ROOT, DEV ? process.env.TURRI_DEV : undefined);
 ipcMain.handle("turri:version", () => turri);
 ipcMain.handle("theme:get", () => resolvedTheme());

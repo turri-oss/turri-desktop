@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
-import { clickMenu, expect, leaveRegen, offers, showRegen, tellChat, test } from "./app.ts";
+import { clickMenu, expect, leaveRegen, showRegen, tellChat, test } from "./app.ts";
 
 /** A pulse as the engine sends it, done: it added hello.plain's one functional spec, print-hello - its heading and body. */
 const pulse = () => ({
@@ -940,7 +940,7 @@ test.describe("a failed pulse", () => {
   });
 
   test("offers only investigate, which asks a chat of its own why it failed", async ({ launched: { app, window, requests } }) => {
-    test.skip(!(await offers(window)).chats, "the turri running has one chat");
+    await window.locator(".tree-row").first().waitFor();
     await expect(window.locator(".chat-model")).toBeVisible();
     // Regen shown first: a pulse failing while it is not shown is opened when it is, once.
     await showRegen(window);

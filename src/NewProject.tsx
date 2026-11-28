@@ -26,8 +26,6 @@ interface Vendors {
   vendors: Array<{ id: string; label: string; harness: string; coding: string }>;
   bedrockDefault: { maker: string; region: string };
   bedrock: BedrockMaker[];
-  /** Whether turri sets AWS_REGION itself for a geography that needs one - false on a turri that asks the person to. */
-  setsRegion?: boolean;
 }
 
 /**
@@ -220,15 +218,9 @@ export function NewProject({ onOpened, onDone }: { onOpened: (project: Project) 
                   <p className="muted small bedrock-note">these run in the AWS region turri calls Bedrock in: us-east-1, unless AWS_REGION in your shell names another.</p>
                 ) : (
                   place?.awsRegion &&
-                  (vendors?.setsRegion === true ? (
-                    <p className="muted small bedrock-note">
-                      turri calls these models in {place.awsRegion}, as they answer only in {place.region} - an AWS_REGION you set yourself wins over it, and so does your AWS profile's region when it is in {place.region}.
-                    </p>
-                  ) : (
-                    <p className="muted small bedrock-note">
-                      these models answer only when called in {place.region}: set AWS_REGION={place.awsRegion} in your shell - or in your AWS profile, if you signed in with one.
-                    </p>
-                  ))
+                  <p className="muted small bedrock-note">
+                    turri calls these models in {place.awsRegion}, as they answer only in {place.region} - an AWS_REGION you set yourself wins over it, and so does your AWS profile's region when it is in {place.region}.
+                  </p>
                 )}
               </div>
             )}

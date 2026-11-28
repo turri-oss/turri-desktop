@@ -3,13 +3,13 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="macOS and Linux">
-  <a href="https://www.npmjs.com/package/@turri-dev/cli"><img src="https://img.shields.io/badge/turri-0.4.0-ff5fa2" alt="runs turri 0.4.0"></a>
+  <a href="https://www.npmjs.com/package/@turri-dev/core"><img src="https://img.shields.io/badge/turri%20core-0.1.1--next.ad4aa8f-ff5fa2" alt="runs turri's core 0.1.1-next.ad4aa8f"></a>
   <a href="https://discord.com/invite/REJzFmVQfC"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the turri Discord"></a>
 </p>
 
 **turri** builds regenerative software: what lasts is the system's intent, and the code is derived from it - cheap to throw away and build again. You tell **turri** what the system should do; **turri** writes that down as durable intent, with the tests that say when it is met, and builds the code from it. From then on the durable intent is the source of truth: as it changes, the code is regenerated from it rather than patched in place, and never left to drift from it.
 
-**turri desktop** is turri as a desktop app for macOS and Linux. It runs turri's own conversation and work loop - the same chat, tools, slash commands, skills and pulses as `turri` on the command line - and shows them in native UI: the \*\*\*plain beside the chat, every pulse live, and the app being built, tried in a browser or a terminal of its own. turri itself, the command line, is at [turri-oss/turri](https://github.com/turri-oss/turri).
+**turri desktop** is turri as a desktop app for macOS and Linux. It runs turri's own conversation and work loop - the same chat, tools, slash commands, skills and pulses as `turri` on the command line - and shows them in native UI: the \*\*\*plain beside the chat, every pulse live, and the app being built, tried in a browser or a terminal of its own. It runs on turri's core, [turri-oss/turri-core](https://github.com/turri-oss/turri-core) - the library that decides and does, which the command line, [turri-oss/turri](https://github.com/turri-oss/turri), runs on too.
 
 <p align="center"><img src="docs/images/turri-desktop.png" alt="turri desktop with the guestbook project open: the project's files and settings on the left, backend.plain in the middle with each functional spec's state, and the chat with turri on the right"></p>
 
@@ -95,7 +95,7 @@ Every detail: [the window](docs/window.md).
 | | |
 | --- | --- |
 | [The window](docs/window.md) | everything the window offers, view by view |
-| [Development](docs/development.md) | how the app is put together, running it on a turri clone, checking a change |
+| [Development](docs/development.md) | how the app is put together, running it on a clone of turri's core, checking a change |
 | [Privacy](docs/privacy.md) | what turri sends, and where - and what stays on your machine |
 | [Contributing](CONTRIBUTING.md) | reporting a bug, making a change, the conventions a pull request follows |
 | [Security](SECURITY.md) | reporting a vulnerability, privately |

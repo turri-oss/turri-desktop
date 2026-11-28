@@ -36,7 +36,7 @@ export interface Notice {
   text: string;
 }
 
-/** One of turri doctor's checks, as turri's host entry gives it. */
+/** One of turri doctor's checks, as turri's core gives it (`/system`'s `doctor`). */
 export interface Check {
   level: "ok" | "missing" | "limited" | "info";
   name: string;

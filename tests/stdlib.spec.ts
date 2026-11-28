@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
-import { editorStill, expect, offers, test } from "./app.ts";
+import { editorStill, expect, test } from "./app.ts";
 
 /**
  * ⌘-click - Ctrl on Linux - on a piece of the coloured ***plain, through the textarea over it: in the middle of one of
@@ -40,18 +40,14 @@ test.describe("the stdlib view", () => {
       return { accelerator: found?.accelerator, inView: menus.find((menu) => menu.label === "View")!.submenu!.items.some((each) => /stdlib|standard library/i.test(each.label)) };
     });
     expect(item).toEqual({ accelerator: "CmdOrCtrl+4", inView: false });
-    test.skip(!(await offers(window)).stdlib, "the turri running gives the window no standard library");
+    await window.locator(".tree-row").first().waitFor();
     await openStdlib(app);
     await expect(window.getByRole("navigation", { name: "the standard library" })).toBeVisible();
     // No tab is the view's: none of the others is shown as chosen.
     await expect(window.locator(".toolbar").getByRole("tab", { selected: true })).toHaveCount(0);
   });
-
-
-  // The standard library and the graph, as turri gives them: on a turri whose host entry does.
   test.beforeEach(async ({ launched: { window } }) => {
-    const offered = await offers(window);
-    test.skip(!offered.stdlib || !offered.links, "the turri running gives the window no standard library or graph");
+    await window.locator(".tree-row").first().waitFor();
   });
 
   test("lists the standard library, and follows a template's imports and its conformance tests", async ({ launched: { app, window, project } }) => {
@@ -210,7 +206,7 @@ test.describe("the stdlib view", () => {
   });
 
   test("⌘-click on a linked resource opens its file", async ({ launched: { window, project } }) => {
-    test.skip(!(await offers(window)).resources, "the turri running gives no linked resources in its graph");
+    await window.locator(".tree-row").first().waitFor();
     // Narrow enough that the second link on its line wraps, as it does on Linux's wider font at any width.
     await window.setViewportSize({ width: 1200, height: 800 });
     mkdirSync(join(project, "resources"));

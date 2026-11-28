@@ -6,9 +6,7 @@
 import { readFileSync } from "node:fs";
 import { ServerResponse } from "node:http";
 import { join } from "node:path";
-import turri from "./turri.mjs";
-
-const { pi } = turri;
+import { models, project } from "./turri.mjs";
 
 // ---------- the page the browser ends on ----------
 
@@ -129,14 +127,15 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
   /** pi's prompts waiting for the person, by id. */
   const prompts = new Map();
   let nextPrompt = 0;
-  let settings;
+  /** This installation's id, once read. */
+  let device;
 
   /** The providers whose models the project uses - harness-model's and coding-model's - for the sheet to list first. */
   function projectProviders(dir) {
-    if (dir === undefined || !turri.hasProjectConfig(dir)) return [];
+    if (dir === undefined || !project.hasProjectConfig(dir)) return [];
     try {
-      const models = turri.projectModels(turri.readProjectConfig(dir));
-      return [models.harness, models.coding].map((model) => turri.modelSpec(model)?.split("/")[0]).filter((provider) => provider !== undefined);
+      const chosen = models.projectModels(project.readProjectConfig(dir));
+      return [chosen.harness, chosen.coding].map((model) => models.modelSpec(model)?.split("/")[0]).filter((provider) => provider !== undefined);
     } catch {
       return [];
     }
@@ -148,14 +147,14 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
    * again first.
    */
   async function providers({ dir = projectDir() }) {
-    const models = await runtime();
-    await models.refresh({ allowNetwork: false, signal: AbortSignal.timeout(5_000) }).catch(() => {});
-    const stored = new Map((await models.listCredentials({ signal: AbortSignal.timeout(15_000) })).map((credential) => [credential.providerId, credential.type]));
+    const known = await runtime();
+    await known.refresh({ allowNetwork: false, signal: AbortSignal.timeout(5_000) }).catch(() => {});
+    const stored = new Map((await known.listCredentials({ signal: AbortSignal.timeout(15_000) })).map((credential) => [credential.providerId, credential.type]));
     const used = projectProviders(dir);
     return {
-      kept: join(pi.getAgentDir(), "auth.json"),
-      providers: models.getProviders().filter((provider) => provider.id !== CLAUDE_CODE).map((provider) => {
-        const status = models.getProviderAuthStatus(provider.id);
+      kept: project.credentialsFile(),
+      providers: known.getProviders().filter((provider) => provider.id !== CLAUDE_CODE).map((provider) => {
+        const status = known.getProviderAuthStatus(provider.id);
         const { apiKey } = provider.auth;
         const oauth = NO_SUBSCRIPTION.has(provider.id) ? undefined : provider.auth.oauth;
         return {
@@ -166,7 +165,7 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
           // Not interactive: configured outside pi only - an AWS profile, a credentials file.
           apiKey: apiKey !== undefined ? { name: apiKey.name, interactive: typeof apiKey.login === "function" } : null,
           connected: status.configured,
-          how: status.configured ? (models.isUsingOAuth(provider.id) ? "oauth" : "api_key") : null,
+          how: status.configured ? (known.isUsingOAuth(provider.id) ? "oauth" : "api_key") : null,
           source: status.source ?? null,
           label: status.label ?? null,
           stored: stored.get(provider.id) ?? null,
@@ -178,8 +177,7 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
 
   /** This installation's id, as pi's terminal has it: some providers' sign-ins send it. */
   function deviceId() {
-    settings ??= pi.SettingsManager.create(process.cwd(), pi.getAgentDir());
-    return settings.getOrCreateDeviceId();
+    return (device ??= models.loginDeviceId(process.cwd()));
   }
 
   /** One of pi's prompts, put to the person: answered through `answer`, or withdrawn when the browser wins the race. */
@@ -222,14 +220,14 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
     // Begun once its id is sent: the window knows the sign-in before it hears anything of it.
     setImmediate(async () => {
       try {
-        const models = await runtime();
-        await models.login(
+        const known = await runtime();
+        await known.login(
           provider,
           method,
           { signal: controller.signal, prompt: (asked) => prompt(id, asked), notify: (event) => emit("auth:event", { login: id, event }) },
           { getDeviceId: deviceId },
         );
-        await models.refresh({ providers: [provider], signal: AbortSignal.timeout(15_000) }).catch(() => {});
+        await known.refresh({ providers: [provider], signal: AbortSignal.timeout(15_000) }).catch(() => {});
         await signedIn(provider);
         emit("auth:done", { login: id, provider, ok: true });
       } catch (error) {
@@ -257,8 +255,8 @@ export function createAuth({ emit, runtime, projectDir, signedIn }) {
 
   /** A stored credential removed. What the environment or models.json gives stays: it is not pi's to remove. */
   async function logout({ provider }) {
-    const models = await runtime();
-    await models.logout(provider, { signal: AbortSignal.timeout(15_000) });
+    const known = await runtime();
+    await known.logout(provider, { signal: AbortSignal.timeout(15_000) });
     await signedIn(provider);
     return true;
   }

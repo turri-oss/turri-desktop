@@ -1,11 +1,11 @@
 ---
 name: turri-prompt
-description: Writes the prompt for an agent session in the turri repo, for the person to paste there. Use whenever turri must change - something the app needs that turri's host entry lacks, or a turri bug or behaviour found from the app.
+description: Writes the prompt for an agent session in turri's core's repo (or the CLI's), for the person to paste there. Use whenever turri must change - something the app needs that the core's entries lack, or a turri bug or behaviour found from the app.
 ---
 
 # A prompt for turri
 
-turri is changed in its own repo (`../turri`), by an agent session there that the person runs: never from here. This skill writes that session's prompt, and ends with the person pasting it.
+turri is changed in its own repos, by an agent session there that the person runs: never from here. What the app runs on is turri's core (`../turri-core`, `@turri-dev/core`) - the session, the work loop, the ***plain, the models - and that is where nearly every change the app needs goes; the CLI (`../turri`) only for the terminal. This skill writes that session's prompt, and ends with the person pasting it.
 
 The prompt is a **requirement**, never a solution. It says what happens now, what must hold instead and how to tell, and leaves the how to the turri session, which knows turri's code and works it out with the person. A prompt that names a function to add, a field, a file to edit or an approach has decided for them: rewrite that sentence as the outcome it is after.
 
@@ -13,15 +13,16 @@ The prompt is a **requirement**, never a solution. It says what happens now, wha
 
 Collect what shows the problem or the need, from what actually happened - nothing assumed:
 
-- what was done, with what turri (`TURRI_DEV` clone at which commit, or the pinned package) and on which project;
+- what was done, with what core (`TURRI_DEV` clone at which commit, or the pinned package) and on which project;
 - what was seen: output, log lines, ledger entries, transcript turns, ids, timestamps, the text the person read - quoted, short;
-- what turri's own docs say should happen (`docs/*.md` in `../turri`), when they say it.
+- what turri's own docs say should happen (`docs/*.md` in `../turri-core` - `docs/core.md` for the interface), when they say it;
+- the `// core-gap:` the app marks its workaround with, when there is one.
 
 Code locations go in only as what the code says now, quoted - never as the place to change. Done when every claim in the prompt rests on something seen or quoted.
 
 ## 2. Write the requirement
 
-For each problem or need, the outcome that must hold, as the app or the person sees it: what a host must be able to know or do, what the person must be told, what must never happen. Say what the app needs, not the shape of the API that gives it. Name the constraints that bind any answer - the app reaches turri only through `@turri-dev/cli/host`; turri's docs stay true to what it does - and how to tell it is met, as observable checks. Done when each requirement can be met in more than one way and none is preferred.
+For each problem or need, the outcome that must hold, as the app or the person sees it: what a host must be able to know or do, what the person must be told, what must never happen. Say what the app needs, not the shape of the API that gives it. Name the constraints that bind any answer - the app reaches turri only through the core's five entries (`@turri-dev/core`, `/plain`, `/project`, `/models`, `/system`); turri's docs stay true to what it does - and how to tell it is met, as observable checks. Done when each requirement can be met in more than one way and none is preferred.
 
 ## 3. Check it for solutions
 
@@ -32,7 +33,7 @@ Read the draft sentence by sentence. Any that proposes - "add", "make X do Y by 
 One code block, in this shape:
 
 ```
-You are in the turri repo. <One or two lines: what the person or the desktop app (turri-app, ../turri-app) ran into, or needs.>
+You are in turri's core's repo (turri-core). <One or two lines: what the person or the desktop app (turri-app, ../turri-app) ran into, or needs.>
 
 ## What happens now
 <The evidence, problem by problem.>
@@ -49,4 +50,4 @@ Think this through before changing anything: read what turri has around it, find
 
 ## 5. Hand it over
 
-Give the person the block whole, and ask them to paste it into an agent session in the turri repo. Write nothing in `../turri` yourself.
+Give the person the block whole, and ask them to paste it into an agent session in the core's repo (or the CLI's). Write nothing in `../turri-core` or `../turri` yourself.

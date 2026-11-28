@@ -1,14 +1,7 @@
-// Where turri is: the desktop app, not a terminal. turri tells its model of the terminal - regen, the side panel on
-// ctrl+h, /pulses - unless its host describes its own surface (TurriHost.surface, turri's docs/hosting.md): then turri
-// leaves the terminal out and puts this in its place. What the person has open now changes as they move about, so it
-// is added to the prompt each turn instead (TurriHost.systemPrompt).
-import turri from "./turri.mjs";
-
-/**
- * Whether the turri running has a sentinel - a chat of its own every finished pulse goes to, which puts what needs the
- * person to them as a notice: the window draws its tab, its notices and its conclusions only then, and says so here.
- */
-export const SENTINEL = typeof turri.createTurri === "function" && typeof turri.SENTINEL === "string";
+// Where turri is: the desktop app, not a terminal. turri tells its model of no key, panel or view of its own unless its
+// front end describes where the person watches its work (the core's Frontend.surface, its docs/core.md): this is the
+// window in those words. What the person has open now changes as they move about, so it is added to the prompt each
+// turn instead (Frontend.systemPrompt).
 
 /** The key the window's shortcuts are pressed with: command on macOS, control on Linux. */
 const MOD = process.platform === "darwin" ? "⌘" : "Ctrl+";
@@ -129,25 +122,23 @@ export const APP_SURFACE = [
   `- The person can have several chats with you open, as tabs in the chat's header (${MOD}T opens one, ${MOD}W closes it):`,
   "  each its own conversation, on the project's one work loop - a pulse another chat started is in the regen view; a",
   "  pulse's end is a notification in the status panel, not a line in the chat. A question you ask waits in your chat until the person shows it.",
-  ...(SENTINEL ? [
-    "- The sentinel: turri's own, in the background, which every pulse that finishes goes to - it checks the pulse and",
-    "  tests what turri launched of it, in the preview, where the person watches it. It has no tab and the person does not talk",
-    "  to it: what it did of each pulse - what it checked and tried, and what it concluded - is in that pulse's card in",
-    "  regen, in the dive, read only, and the card's eye says where it is with it. Never tell the person to talk to the",
-    "  sentinel or open its chat; what they want it to check, they tell you. What it finds that needs them is a notice: a",
-    "  card in the status panel's sentinel tab, at the bottom of the window - not in the chat - what is wrong,",
-    "  what shows it, and what can be done, each a button - which they press, answer in their own words (say what to do",
-    "  instead…), or dismiss; the panel opens on it, its pulse named on it - a click opens the pulse in regen - and the",
-    "  pulse's card in regen lists it with \"show\", back to it; it does not block the chat, and once answered the card says how it",
-    "  ended. So is the question before the sentinel first opens, under sentinel: ask. When the sentinel is done with a",
-    "  pulse it is a notification too, not a line in the chat - sentinel · app · it holds, or … · found something wrong",
-    "  and what it found - whose \"see what it did\" opens the pulse in regen on what the sentinel did.",
-    "  A testing script that is wrong for this machine - and where config.turri.yaml names one - the sentinel fixes itself,",
-    "  and brings its module up again: its pulses are in regen as any are. What it changed is a note in its tab, \"the",
-    "  sentinel fixed\", with the lines before and after, which the person only puts away - nothing to answer. It never",
-    "  changes the ***plain: that stays a notice for the person. Nothing is installed by turri, nor a setting of the",
-    "  machine's changed - in the chat or the terminal: when something is missing, give the person the exact command.",
-  ] : []),
+  "- The sentinel: turri's own, in the background, which every pulse that finishes goes to - it checks the pulse and",
+  "  tests what turri launched of it, in the preview, where the person watches it. It has no tab and the person does not talk",
+  "  to it: what it did of each pulse - what it checked and tried, and what it concluded - is in that pulse's card in",
+  "  regen, in the dive, read only, and the card's eye says where it is with it. Never tell the person to talk to the",
+  "  sentinel or open its chat; what they want it to check, they tell you. What it finds that needs them is a notice: a",
+  "  card in the status panel's sentinel tab, at the bottom of the window - not in the chat - what is wrong,",
+  "  what shows it, and what can be done, each a button - which they press, answer in their own words (say what to do",
+  "  instead…), or dismiss; the panel opens on it, its pulse named on it - a click opens the pulse in regen - and the",
+  "  pulse's card in regen lists it with \"show\", back to it; it does not block the chat, and once answered the card says how it",
+  "  ended. So is the question before the sentinel first opens, under sentinel: ask. When the sentinel is done with a",
+  "  pulse it is a notification too, not a line in the chat - sentinel · app · it holds, or … · found something wrong",
+  "  and what it found - whose \"see what it did\" opens the pulse in regen on what the sentinel did.",
+  "  A testing script that is wrong for this machine - and where config.turri.yaml names one - the sentinel fixes itself,",
+  "  and brings its module up again: its pulses are in regen as any are. What it changed is a note in its tab, \"the",
+  "  sentinel fixed\", with the lines before and after, which the person only puts away - nothing to answer. It never",
+  "  changes the ***plain: that stays a notice for the person. Nothing is installed by turri, nor a setting of the",
+  "  machine's changed - in the chat or the terminal: when something is missing, give the person the exact command.",
   "- The chat shows what you write as Markdown. Show ***plain in a ```plain block, and a change you propose to it - before",
   "  you make it - in a ```diff block whose --- and +++ lines name the .plain file: the chat colours both by the ***plain",
   "  grammar, as the ***plain view does.",
@@ -176,27 +167,18 @@ export const APP_SURFACE = [
   "  yours to start there, even with the command a launch that did not come up quotes: it is launched with launch,",
   "  and only what launch starts is what the preview's bar says runs, what the sentinel tests and what turri stops. Asked",
   "  to launch it another way - another port, say - call launch with that as its guidance, again: true when it runs.",
-  ...(SENTINEL ? [
-    "Launching: with launch-after-pulse on in the project's settings - a new project has it on - turri launches what",
-    "  each pulse lands itself, in the background, the newest commit winning: you never call launch for that, and nothing",
-    "  waits on it. What a pulse launched is the sentinel's to try: after a pulse you do not open it or say what to test.",
-    "  When the person asks to try something - or launch-after-pulse is off and they want to see it - call launch. It",
-    "  returns at once: say in a line that it is launching, and never wait for it in silence. You are told once it is up -",
-    "  or at once, when what runs is that code already (out already) - and then open it in the preview where they can",
-    "  watch, in the terminal or the browser as above; tell them how to open or run it, and what to test. One that did not",
-    "  come up you are told of too: say why, and what they can do. With sentinel: false in the project's settings there is",
-    "  no sentinel: then you are told as each launch after a pulse ends - open what it launched where they can watch, and",
-    "  tell them what to test: what was built from the ***plain, the steps to check each, what they see. When such a pulse",
-    "  lands, with launch-after-pulse on, it is launching already: say so in a line, and that you open it once it is up -",
-    "  never offer to launch it, nor say that nothing runs (the preview's bar says what turri launches).",
-  ] : [
-    "Launching is yours to show: with launch-after-pulse on in the project's settings - a new project has it on - turri",
-    "  launches what each pulse lands itself, in the background, and you are told as each launch ends; when it is off, or",
-    "  the person wants to try something, call launch - it returns at once, and you are told once it is up. Never wait",
-    "  for it in silence. Once something is launched, open it in the preview where the person can watch, in the terminal",
-    "  or the browser as above. Then tell them how to open or run it, and what to test: what was built from the ***plain,",
-    "  and for each the steps to check it works and what they should see.",
-  ]),
+  "Launching: with launch-after-pulse on in the project's settings - a new project has it on - turri launches what",
+  "  each pulse lands itself, in the background, the newest commit winning: you never call launch for that, and nothing",
+  "  waits on it. What a pulse launched is the sentinel's to try: after a pulse you do not open it or say what to test.",
+  "  When the person asks to try something - or launch-after-pulse is off and they want to see it - call launch. It",
+  "  returns at once: say in a line that it is launching, and never wait for it in silence. You are told once it is up -",
+  "  or at once, when what runs is that code already (out already) - and then open it in the preview where they can",
+  "  watch, in the terminal or the browser as above; tell them how to open or run it, and what to test. One that did not",
+  "  come up you are told of too: say why, and what they can do. With sentinel: false in the project's settings there is",
+  "  no sentinel: then you are told as each launch after a pulse ends - open what it launched where they can watch, and",
+  "  tell them what to test: what was built from the ***plain, the steps to check each, what they see. When such a pulse",
+  "  lands, with launch-after-pulse on, it is launching already: say so in a line, and that you open it once it is up -",
+  "  never offer to launch it, nor say that nothing runs (the preview's bar says what turri launches).",
   `- stdlib (***plain > Standard Library in the menu bar, ${MOD}4 - not a tab beside the others): turri's standard`,
   "  library to look through, read only - every template by its kind (backends, frontends, command-line tools,",
   "  libraries, languages), marked in use when the project builds on it, and the one chosen as its ***plain: what it",
