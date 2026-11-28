@@ -4,7 +4,7 @@
 // registry and work loop are the project's one: the window's buttons go through the chat shown's slash commands, and
 // what its jobs do is sent to the window as the session's events tell it. The app never shells out to `turri`.
 import { core, plain, project, models, system, turriFrom } from "./turri.mjs";
-import { busy, startSession } from "./chat.mjs";
+import { startSession } from "./chat.mjs";
 import { ACTION_KINDS, APP_CHANGES } from "./entries.mjs";
 import { checkpoints, COMMIT } from "./checkpoints.mjs";
 import { conformFromScratch, conformNamed } from "./commands.mjs";
@@ -1128,8 +1128,9 @@ function sendAction({ chat, action }) {
   return true;
 }
 
+/** The stop button: what the chat is doing stopped, as ctrl+c and escape stop it (`interruptChat`). */
 function abortChat({ chat }) {
-  void chatOf(chat).abort();
+  void session.stop(chatOf(chat).id);
   return true;
 }
 
@@ -1429,18 +1430,11 @@ async function closeChat({ chat }) {
 }
 
 /**
- * ctrl+c in a chat, as turri's terminal has it: what the chat is doing stopped, the others left as they are. One doing
- * nothing has its draft cleared, when there is one - the window's own, so the window clears it (`cleared`) - and with
- * none, turri's session ends, every chat with it, and the window closes with it (`ended`). A second press straight
- * after one that stopped something is `ignored`.
+ * ctrl+c or escape in a chat: what that chat is doing stopped - `stopped`, or `idle` when it was doing nothing - the
+ * others left as they are, its draft kept. Never the session: it lives as long as the project's window.
  */
-async function interruptChat({ chat, draft }) {
-  const shown = chatOf(chat);
-  if (draft === true && !busy(shown.session)) return "cleared";
-  const did = await session.interrupt(shown.id);
-  if (did === "stopped") shown.restore();
-  if (did === "ended") emit("ended", null);
-  return did;
+async function interruptChat({ chat }) {
+  return session.stop(chatOf(chat).id);
 }
 
 /** The chat the person looks at now: a pulse a closed chat asked for is told there when it ends. */

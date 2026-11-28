@@ -443,6 +443,8 @@ function createWorkspace(): Workspace {
   /** The project being opened, while it is: the window waits under a spinner, and the menu's project items wait too. */
   let opening: string | undefined;
   let closed = false;
+  /** What turri launched in the project, by id, as each last stood (the engine's `launch` events). */
+  const launching = new Map<string, string>();
   /** Settled once the page has loaded: a project opened in a new window waits for it. */
   const loaded = new Promise<void>((resolve) => window.webContents.once("did-finish-load", () => resolve()));
   // The window drawn again - reloaded, ⌘R: it is given back the project open in it, whose engine never stopped, and
@@ -542,6 +544,7 @@ function createWorkspace(): Workspace {
         engineHasProject = false;
         workspace.running = 0;
         workspace.chats = 0;
+        launching.clear();
         showRunning();
         send("engine:exit", { code });
         buildMenu();
@@ -565,8 +568,8 @@ function createWorkspace(): Workspace {
     // New code under the preview - a launch came up with it, after a pulse or asked for: it is loaded again. One that found
     // its code out already changed nothing.
     if (event === "launch" && data.status === "launched" && data.already !== true) preview.reloadSoon();
-    // turri's session ended - ctrl+c in a chat doing nothing, as it leaves turri in a terminal: its window closes.
-    if (event === "ended" && !window.isDestroyed()) window.close();
+    // What turri launched, as it goes: one waiting or coming up is asked about before the window closes.
+    if (event === "launch") launching.set((data as { id: string }).id, (data as { status: string }).status);
     // How many chats there are, for ⌘W to close one or the window: the sentinel's shown closes, as one of two would.
     if (event === "chats") {
       const chats = data as Array<{ shown: boolean; role?: string }>;
@@ -596,6 +599,7 @@ function createWorkspace(): Workspace {
       // Another project's app is not this one's: the preview starts empty, and its terminal in this project's folder.
       preview.dispose();
       terminal.setDir(next);
+      launching.clear();
       const summary = await call("open", { dir: next });
       dir = next;
       name = (summary as { name: string }).name;
@@ -640,6 +644,9 @@ function createWorkspace(): Workspace {
   // For the tests: a browser or terminal tool's request, made of the newest window's preview as the engine makes it -
   // as no test has a model call them.
   if (HIDDEN) (globalThis as unknown as { turriTool: unknown }).turriTool = (kind: "browser" | "terminal", action: string, params: unknown) => (kind === "browser" ? preview : terminal).request(action, params);
+  // For the tests: one of the engine's events, as the newest window's engine sends it - pulses running, a launch coming up -
+  // as no test runs a pulse or a launch.
+  if (HIDDEN) (globalThis as unknown as { turriEngineEvent: unknown }).turriEngineEvent = (event: string, data: unknown) => onEngineEvent(event, data);
   window.once("ready-to-show", () => bringForward(window, false));
   window.on("focus", () => {
     lastFocused = workspace;
@@ -661,6 +668,32 @@ function createWorkspace(): Workspace {
   });
   if (DEV && process.env.VITE_DEV_SERVER_URL) void window.loadURL(process.env.VITE_DEV_SERVER_URL);
   else void window.loadFile(join(ROOT, "dist", "index.html"));
+  // Closing the window ends turri's session for its project - its chats, its work, what it launched - as ctrl+c in a chat
+  // never does: asked first while pulses run or a launch is coming up, as restarting to update asks. Asked once - closed
+  // then, it closes. Quitting closes no window, and asks nothing, as before.
+  let closeAsked = false;
+  window.on("close", (event) => {
+    if (closeAsked) return;
+    const pulses = workspace.running;
+    const coming = [...launching.values()].filter((status) => status === "waiting" || status === "running").length;
+    if (pulses === 0 && coming === 0) return;
+    event.preventDefault();
+    const what = [pulses === 0 ? null : pulses === 1 ? "a pulse runs" : `${pulses} pulses run`, coming === 0 ? null : coming === 1 ? "a launch is coming up" : `${coming} launches are coming up`].filter(Boolean).join(" and ");
+    void dialog
+      .showMessageBox(window, {
+        type: "question",
+        message: `close ${name ?? "this project"} while ${what}?`,
+        detail: "closing ends turri's session for it: its pulses stop, and so does what it launched.",
+        buttons: ["close", "keep it open"],
+        defaultId: 1,
+        cancelId: 1,
+      })
+      .then(({ response }) => {
+        if (response !== 0 || window.isDestroyed()) return;
+        closeAsked = true;
+        window.close();
+      });
+  });
   window.on("closed", () => {
     // Gone first: the preview's clean-up must not reach for a window already destroyed, nor send to it.
     closed = true;

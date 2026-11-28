@@ -318,26 +318,38 @@ test.describe("the chat", () => {
     await expect(window.locator(".question-card")).not.toContainText("turri asks");
   });
 
-  test("clears the draft with ctrl+c in a chat doing nothing", async ({ launched: { window } }) => {
+  test("does nothing with ctrl+c in a chat doing nothing - its draft kept, turri's session and the window going on", async ({ launched: { app, window } }) => {
     const box = window.getByPlaceholder("talk to turri - or / for a command");
     await window.locator(".chat-model").waitFor();
     await box.fill("not sent");
     await box.press("Control+c");
-    await expect(box).toHaveValue("");
-    // The window is still there: a draft cleared ends nothing.
-    await expect(window.locator(".chat-model")).toBeVisible();
+    await box.press("Control+c");
+    await expect(box).toHaveValue("not sent");
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    // turri's session goes on: a slash command that only prints is answered.
+    await box.fill("/stdlib");
+    await box.press("Enter");
+    await expect(window.locator(".chat-body")).toContainText("The plain standard library", { timeout: 15_000 });
   });
 
-  test("ends turri's session with ctrl+c in a chat doing nothing, as the terminal leaves turri - and its window closes", async ({ launched: { app, window } }) => {
-    await window.locator(".tree-row").first().waitFor();
-    const box = window.getByPlaceholder("talk to turri - or / for a command");
+  test("ends turri's session only as the window closes - asking first while pulses run or a launch is coming up", async ({ launched: { app, window } }) => {
     await window.locator(".chat-model").waitFor();
+    // A pulse running, as the engine would say it: the window asked to close asks first, and stays when told to.
+    await app.evaluate(({ dialog }) => {
+      const asked: string[] = [];
+      (globalThis as unknown as { asked: string[] }).asked = asked;
+      (dialog as unknown as { showMessageBox: unknown }).showMessageBox = async (_window: unknown, options: { message: string }) => (asked.push(options.message), { response: asked.length === 1 ? 1 : 0 });
+      const event = (globalThis as unknown as { turriEngineEvent: (event: string, data: unknown) => void }).turriEngineEvent;
+      event("status", { modules: [], planned: [], jobs: [{ id: "p1", status: "running" }] });
+      event("launch", { id: "l1", status: "running" });
+    });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)).toEqual(["close hello while a pulse runs and a launch is coming up?"]);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    // Asked again, and told to close: it closes.
     const closed = window.waitForEvent("close");
-    // The window may close before the press is done with: that is what is wanted.
-    await box.press("Control+c").catch(() => {});
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await closed;
-    // On Linux the app quits with its last window, and is no longer there to ask: none left either way.
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length).catch(() => 0)).toBe(0);
   });
 
   test("puts a question away once turri says it is over - declined, or its turn stopped", async ({ launched: { app, window } }) => {
@@ -351,7 +363,7 @@ test.describe("the chat", () => {
   test("declines a question with ctrl+c, and never stops the turn or closes the window for it", async ({ launched: { app, window } }) => {
     await tellChat(app, window, "chat:ask", { id: 999, kind: "select", title: "which colour?", options: ["red", "blue"] });
     await expect(window.locator(".question-card h2")).toHaveText("which colour?");
-    // A chat doing nothing: ctrl+c without the question would end turri's session and close the window.
+    // A chat doing nothing: ctrl+c declines the question, and does nothing more.
     await window.locator(".question-card").press("Control+c");
     await window.locator(".question-card").press("Control+c");
     await expect(window.locator(".question-card h2")).toHaveText("which colour?");
@@ -385,8 +397,6 @@ test.describe("a turn at work", () => {
       await box.fill("hello");
       await box.press("Enter");
       await expect(stop).toBeVisible();
-      // ctrl+c straight after a stop is ignored, as in the terminal: the turn under way a moment first.
-      await window.waitForTimeout(700);
       await window.evaluate((where) => {
         if (where === "the message box") return;
         (document.activeElement as HTMLElement | null)?.blur();
