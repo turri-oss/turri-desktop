@@ -206,7 +206,7 @@ test.describe("config keys turri does not read, in a project that still has test
 test.describe("conform…, with conformance tests off", () => {
   test.use({ conformance: false });
 
-  test("conforms all the same - /conform turns them on first, as the sheet says - from conform… and Write Conformance Tests", async ({ launched: { app, window: page, spec } }) => {
+  test("conforms all the same - turned on first, as the sheet says - from conform… and Write Conformance Tests", async ({ launched: { app, window: page, spec } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
     // Once the module is read: until then, whether they are on is not known.
     await expect(page.locator(".editor-pane .conformed-count.off")).toContainText("conformance tests off");
@@ -222,11 +222,11 @@ test.describe("conform…, with conformance tests off", () => {
       { method: "conform", params: { file: spec, scratch: true, chain: false } },
       { method: "conform", params: { file: spec } },
     ]);
-    // The words the engine has the chat run, as the person would type them: turri's /conform, which turns them on.
+    // The words the engine hands the chat when work.conform finds a step of adding tests missing: turri's /conform.
     expect(conformNamed("hello.plain")).toBe("/conform hello.plain");
     expect(conformNamed("app/todo.plain", ["todo:add-task", "todo:list-tasks"])).toBe("/conform app/todo.plain todo:add-task todo:list-tasks");
   });
-  test("a built functional spec's mark conforms it all the same - by /conform, which turns them on first", async ({ launched: { app, window: page, project, spec } }) => {
+  test("a built functional spec's mark conforms it all the same - turned on first", async ({ launched: { app, window: page, project, spec } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
     await built(app, page, project, { scenarios: true });
     const taken = await answering(app, { conform: true });

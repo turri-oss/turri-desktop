@@ -8,7 +8,7 @@ import { core, system } from "./turri.mjs";
 import { browserExtension, browserTools } from "./browser.mjs";
 import { terminalExtension, terminalTools } from "./terminal.mjs";
 import { APP_SURFACE, SENTINEL_SURFACE, withWhere } from "./app.mjs";
-import { APP_ACTION, APP_CHANGES, APP_COMMAND, APP_DECISION, entryItem, noticeDecision, normalise, transcript } from "./entries.mjs";
+import { APP_ACTION, APP_CHANGES, APP_DECISION, APP_WORK, APP_WORKED, entryItem, noticeDecision, normalise, transcript } from "./entries.mjs";
 import { viaClaudeCode } from "./auth.mjs";
 import { progressView } from "./progress.mjs";
 
@@ -272,9 +272,9 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
   /** The command a button just ran, its box shown: turri's echo of it, the command as typed, is not said again. */
   let ran = null;
   /**
-   * The command a button ran while it works outside any turn - /regenerate from scratch deleting, then planning in the
-   * background - and how much it has said: the window shows turri at work until it says what it started, or what went
-   * wrong. Its first line is that it began; its next, or a warning or an error, that it is done.
+   * What a button set turri to work on outside any turn - a run of work being planned, its code deleted first from scratch;
+   * a command handed on, and how much it has said - while the window shows turri at work: until the plan is made, or what
+   * went wrong is said. A command's first line is that it began; its next, or a warning or an error, that it is done.
    */
   let preparing = null;
   const prepared = () => ((preparing = null), emit("chat:preparing", { text: null }));
@@ -430,18 +430,30 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
       Promise.resolve(session.sendCustomMessage(message, { triggerTurn: true, deliverAs: "followUp" })).catch((error) => emit("chat:notify", { level: "error", text: error instanceof Error ? error.message : String(error) }));
     },
     /**
-     * Run one of turri's commands for a button of the window's - regenerate from scratch: the chat shows the button's box,
-     * by its kind (`APP_COMMAND`, kept in the chat and never sent to the model), then the command runs as if typed, at
-     * once, its echo left out. Given `working`, the window shows turri at work, in those words, until the command has
-     * said what it started - or what went wrong. A chat it begins is named by what it asked.
+     * The box of a button that set turri's work going - regenerate, conform: by its kind (`APP_WORK`, kept in the chat and
+     * never sent to the model). Given `working`, the window shows turri at work, in those words, until `worked` says how
+     * it went. A chat it begins is named by what it asked.
      */
-    run: ({ kind, title, detail, command, working }) => {
+    box: ({ kind, title, detail, working }) => {
       if (session.messages.length === 0 && !session.sessionManager.getSessionName?.()) session.setSessionName?.(title);
-      const entry = session.sessionManager.getEntry(session.sessionManager.appendCustomEntry(APP_COMMAND, { kind, title, ...(detail !== undefined ? { detail } : {}), command }));
-      const item = entryItem(entry);
+      const item = entryItem(session.sessionManager.getEntry(session.sessionManager.appendCustomEntry(APP_WORK, { kind, title, ...(detail !== undefined ? { detail } : {}) })));
       if (item) emit("chat:message", item);
+      if (working !== undefined) (preparing = { work: true }), emit("chat:preparing", { text: working });
+    },
+    /** What came of the work a button set going, under its box, in turri's words (`APP_WORKED`, never sent to the model). */
+    worked: ({ text, level }) => {
+      if (preparing?.work === true) prepared();
+      const item = entryItem(session.sessionManager.getEntry(session.sessionManager.appendCustomEntry(APP_WORKED, { text, level })));
+      if (item) emit("chat:message", item);
+    },
+    /**
+     * One of turri's commands run for a button, as if typed - at once, its echo left out, under the box already shown -
+     * the window showing turri at work, in `working`'s words, until the command has said what it started or what went wrong.
+     */
+    command: (command, working) => {
+      if (preparing?.work === true) prepared();
       ran = command;
-      if (working !== undefined) (preparing = { command, said: 0 }), emit("chat:preparing", { text: working });
+      (preparing = { command, said: 0 }), emit("chat:preparing", { text: working });
       const run = session.prompt(command, { streamingBehavior: "followUp" });
       Promise.resolve(run).catch((error) => (prepared(), emit("chat:notify", { level: "error", text: error instanceof Error ? error.message : String(error) })));
     },

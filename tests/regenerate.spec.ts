@@ -1,4 +1,4 @@
-import { APP_COMMAND, entryItem, withoutEchoes } from "../engine/entries.mjs";
+import { APP_COMMAND, APP_WORK, APP_WORKED, entryItem, withoutEchoes } from "../engine/entries.mjs";
 import { expect, tellChat, test } from "./app.ts";
 
 // The fixture is not built yet - so changed, all of it to build. Built from its ***plain as it is now, as the engine
@@ -24,7 +24,7 @@ test.describe("regenerating what changed", () => {
 });
 
 test.describe("regenerating from scratch", () => {
-  test("asks this module or its whole chain, and runs turri's /regenerate under its box in the chat", async ({ launched: { app, window: page } }) => {
+  test("asks this module or its whole chain, and asks the session's work for it under its box in the chat", async ({ launched: { app, window: page } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
     // The regenerate sheet's choice, taken where the main process hears it: no model is called.
     await app.evaluate(({ ipcMain }) => {
@@ -48,16 +48,23 @@ test.describe("regenerating from scratch", () => {
     const taken = await app.evaluate(() => (globalThis as unknown as { taken: unknown[] }).taken);
     expect(taken).toEqual([expect.objectContaining({ scratch: true, chain: false })]);
 
-    // The box the engine puts in the chat, then turri's echo of the command - left out, as the box says it.
-    const command = "/regenerate hello.plain from scratch";
-    const box = entryItem({ type: "custom", customType: APP_COMMAND, data: { kind: "regenerate", title: "hello, from scratch", command } });
-    const echo = entryItem({ type: "custom", customType: "turri_command_outcome", data: { command } });
-    expect(withoutEchoes([box, echo])).toEqual([box]);
-    expect(withoutEchoes([echo])).toEqual([echo]);
+    // The box the engine puts in the chat - what was asked, not a prompt nor a command - and the plan under it.
+    const box = entryItem({ type: "custom", customType: APP_WORK, data: { kind: "regenerate", title: "hello, from scratch", detail: "its code deleted, and all of it regenerated" } });
+    expect(box).toEqual({ role: "action", kind: "regenerate", title: "hello, from scratch", detail: "its code deleted, and all of it regenerated", prompt: "" });
     await tellChat(app, page, "chat:message", box);
     const drawn = page.locator(".msg.action[data-kind=regenerate]");
     await expect(drawn.locator(".action-name")).toHaveText("regenerate");
     await expect(drawn.locator(".action-title")).toHaveText("hello, from scratch");
+    await expect(drawn.getByRole("button", { name: "what turri was asked" })).toHaveCount(0);
+    await tellChat(app, page, "chat:message", entryItem({ type: "custom", customType: APP_WORKED, data: { text: "hello: 1 pulse planned.", level: "info" } }));
+    await expect(page.locator(".chat-body .msg.note", { hasText: "hello: 1 pulse planned." })).toBeVisible();
+    // A chat kept from before the buttons asked turri's work: their box, then turri's echo of the command - left out, as
+    // the box says it.
+    const command = "/regenerate hello.plain from scratch";
+    const before = entryItem({ type: "custom", customType: APP_COMMAND, data: { kind: "regenerate", title: "hello, from scratch", command } });
+    const echo = entryItem({ type: "custom", customType: "turri_command_outcome", data: { command } });
+    expect(withoutEchoes([before, echo])).toEqual([before]);
+    expect(withoutEchoes([echo])).toEqual([echo]);
 
     // While it deletes and plans, outside any turn: turri at work, said as a turn is - with no stop, as the planner is turri's.
     await tellChat(app, page, "chat:preparing", { text: "deleting the code, then planning its regeneration" });

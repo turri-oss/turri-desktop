@@ -68,22 +68,27 @@ test.describe("a config that does not parse", () => {
     await expect(problem).toHaveCount(0);
   });
 
-  test("refuses Regenerate and Conform in turri's words - the config the reason - and brings the config's problem up", async ({ launched: { app, window } }) => {
+  test("refuses Regenerate and Conform in turri's words - the config the reason - and brings the config's problem up", async ({ launched: { app, window, project } }) => {
     await expect(window.locator(".chat-model")).toBeVisible();
-    // The problems panel shut: Regenerate opens it on the config's problem, turri refusing in the chat, no model called.
+    // The problems panel shut: Regenerate - the session's work - is refused by turri with its code, config-invalid, said
+    // under the button's box in the chat, and the panel opens on the config's problem. No model called.
     await expect(window.locator(".status-list.problems")).toHaveCount(0);
     await send(app, "menu", "regenerate");
+    await expect(window.locator(".msg.action[data-kind=regenerate] .action-title")).toHaveText("hello, what changed");
     await expect(window.locator(".status-list.problems li", { hasText: "the project's config does not parse" })).toBeVisible();
     const refused = window.locator(".msg.note", { hasText: "Nothing was started" });
     await expect(refused).toContainText("config.turri.yaml, line 7: conformance-tests is set twice");
     await expect(refused).toHaveClass(/\berror\b/);
-    // Conform, too - turri's /conform answered by the test: refused, turri would start the chat's model on why.
+    // Conform, too: refused the same way - and conformance tests, off as turri reads the config, not turned on in it.
+    const file = join(project, "config.turri.yaml");
+    const before = readFileSync(file, "utf8");
     await window.getByRole("button", { name: "hide the panel" }).click();
     await expect(window.locator(".status-list.problems")).toHaveCount(0);
-    const taken = await answering(app, { conform: true });
     await send(app, "menu", "conform");
+    await expect(window.locator(".msg.action[data-kind=conform] .action-title")).toHaveText("hello");
     await expect(window.locator(".status-list.problems li", { hasText: "the project's config does not parse" })).toBeVisible();
-    expect(await taken()).toEqual([{ method: "conform", params: expect.objectContaining({ file: expect.stringMatching(/hello\.plain$/) }) }]);
+    await expect(refused).toHaveCount(2);
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 
   test("is the doctor's config check, read as the project's config, with make it parse", async ({ launched: { app, window } }) => {
@@ -122,6 +127,23 @@ test.describe("a module waiting on its chain", () => {
     // The module below is the one being planned.
     const bottom = window.locator(".module-plan", { has: window.locator("strong", { hasText: /^bottom$/ }) });
     await expect(bottom.locator(".planned li .spinner")).toBeVisible();
+  });
+});
+
+test.describe("the buttons", () => {
+  // The planner is a chat-side agent, on harness-model: the stub's takes each request and never answers.
+  test.use({ stubModel: "silent" });
+
+  test("ask the session's work - their box in the chat shown, turri at work until it has planned, the plan in regen", async ({ launched: { app, window } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    await send(app, "menu", "regenerate");
+    await expect(window.locator(".msg.action[data-kind=regenerate] .action-title")).toHaveText("hello, what changed");
+    // Not the person's words, nor a command typed: no "what turri was asked", no /regenerate in the chat.
+    await expect(window.locator(".msg.action[data-kind=regenerate]").getByRole("button", { name: "what turri was asked" })).toHaveCount(0);
+    await expect(window.locator(".chat-body")).not.toContainText("/regenerate");
+    await expect(window.locator(".chat-working")).toContainText("planning the regeneration");
+    await showRegen(window);
+    await expect(window.locator(".module-plan", { has: window.locator("strong", { hasText: /^hello$/ }) }).locator(".planned li .spinner")).toBeVisible();
   });
 });
 
