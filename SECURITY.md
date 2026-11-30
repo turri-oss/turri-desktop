@@ -6,7 +6,7 @@ Please do not open a public issue for a security problem. Report it privately, t
 
 Say what is affected, how to reproduce it, and what someone could do with it. You will have an answer within a week, word as it is fixed, and credit in the advisory unless you would rather not.
 
-A problem in turri itself - its work loop, its agents, its sandbox - belongs to [turri](https://github.com/turri-oss/turri-cli/security).
+A problem in turri itself - its work loop, its agents, its sandbox - belongs to [turri's core](https://github.com/turri-oss/turri-core/security).
 
 ## Supported versions
 

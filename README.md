@@ -100,6 +100,7 @@ Every detail: [the window](docs/window.md).
 | [Contributing](CONTRIBUTING.md) | reporting a bug, making a change, the conventions a pull request follows |
 | [Security](SECURITY.md) | reporting a vulnerability, privately |
 | [turri](https://github.com/turri-oss/turri-cli#readme) | turri itself: regenerative software, \*\*\*plain, models, skills |
+| [turri's core](https://github.com/turri-oss/turri-core#readme) | the library the app runs turri on: the session, the work loop, its pulses and their agents, the sandbox |
 
 ## Licence
 
