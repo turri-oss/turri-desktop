@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.6.0",
-    "@turri-dev/core": "0.1.1-next.ad4aa8f",
+    "@turri-dev/core": "0.2.0",
     "@xterm/headless": "^6.0.0",
     "electron-updater": "^6.8.9",
     "node-pty": "1.1.0"
