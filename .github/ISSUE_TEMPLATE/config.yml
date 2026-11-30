@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/turri-oss/turri-desktop/security/advisories/new
     about: Report it privately, not as an issue.
   - name: Something in turri itself
-    url: https://github.com/turri-oss/turri/issues
+    url: https://github.com/turri-oss/turri-cli/issues
     about: The work loop, ***plain, models, skills - turri's own issues.

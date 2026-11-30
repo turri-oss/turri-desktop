@@ -9,7 +9,7 @@
 
 **turri** builds regenerative software: what lasts is the system's intent, and the code is derived from it - cheap to throw away and build again. You tell **turri** what the system should do; **turri** writes that down as durable intent, with the tests that say when it is met, and builds the code from it. From then on the durable intent is the source of truth: as it changes, the code is regenerated from it rather than patched in place, and never left to drift from it.
 
-**turri desktop** is turri as a desktop app for macOS and Linux. It runs turri's own conversation and work loop - the same chat, tools, slash commands, skills and pulses as `turri` on the command line - and shows them in native UI: the \*\*\*plain beside the chat, every pulse live, and the app being built, tried in a browser or a terminal of its own. It runs on turri's core, [turri-oss/turri-core](https://github.com/turri-oss/turri-core) - the library that decides and does, which the command line, [turri-oss/turri](https://github.com/turri-oss/turri), runs on too.
+**turri desktop** is turri as a desktop app for macOS and Linux. It runs turri's own conversation and work loop - the same chat, tools, slash commands, skills and pulses as `turri` on the command line - and shows them in native UI: the \*\*\*plain beside the chat, every pulse live, and the app being built, tried in a browser or a terminal of its own. It runs on turri's core, [turri-oss/turri-core](https://github.com/turri-oss/turri-core) - the library that decides and does, which the command line, [turri-oss/turri-cli](https://github.com/turri-oss/turri-cli), runs on too.
 
 <p align="center"><img src="docs/images/turri-desktop.png" alt="turri desktop with the guestbook project open: the project's files and settings on the left, backend.plain in the middle with each functional spec's state, and the chat with turri on the right"></p>
 
@@ -57,7 +57,7 @@ turri itself comes with it, from npm, and runs on Electron's own Node: nothing e
 
 ### Your first project
 
-On the welcome screen, **start a new project** - name its folder, choose its models: Anthropic, OpenAI, Google, Amazon Bedrock or any other pi supports - or **open** a folder that has turri's `config.turri.yaml` in it. Models are reached as in turri: the provider's API key exported in your shell (`ANTHROPIC_API_KEY`, ... - the app reads your login shell's environment as it starts, so it has your keys and PATH even opened from Finder or the Dock), a sign-in from the window - File > Sign In to Model Providers…, with a subscription in your browser or an API key - which is what pi has from a `/login` in turri too, or a cloud account - see turri's [models](https://github.com/turri-oss/turri#models).
+On the welcome screen, **start a new project** - name its folder, choose its models: Anthropic, OpenAI, Google, Amazon Bedrock or any other pi supports - or **open** a folder that has turri's `config.turri.yaml` in it. Models are reached as in turri: the provider's API key exported in your shell (`ANTHROPIC_API_KEY`, ... - the app reads your login shell's environment as it starts, so it has your keys and PATH even opened from Finder or the Dock), a sign-in from the window - File > Sign In to Model Providers…, with a subscription in your browser or an API key - which is what pi has from a `/login` in turri too, or a cloud account - see turri's [models](https://github.com/turri-oss/turri-cli#models).
 
 Then tell turri what to build:
 
@@ -99,7 +99,7 @@ Every detail: [the window](docs/window.md).
 | [Privacy](docs/privacy.md) | what turri sends, and where - and what stays on your machine |
 | [Contributing](CONTRIBUTING.md) | reporting a bug, making a change, the conventions a pull request follows |
 | [Security](SECURITY.md) | reporting a vulnerability, privately |
-| [turri](https://github.com/turri-oss/turri#readme) | turri itself: regenerative software, \*\*\*plain, models, skills |
+| [turri](https://github.com/turri-oss/turri-cli#readme) | turri itself: regenerative software, \*\*\*plain, models, skills |
 
 ## Licence
 

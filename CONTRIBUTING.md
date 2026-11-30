@@ -1,6 +1,6 @@
 # Contributing to turri desktop
 
-Thank you for helping. turri desktop is [turri](https://github.com/turri-oss/turri) as a native app, for people who do not live in a terminal - a proof of concept, open source under the [MIT licence](LICENSE). Bug reports, ideas and pull requests are all welcome.
+Thank you for helping. turri desktop is [turri](https://github.com/turri-oss/turri-cli) as a native app, for people who do not live in a terminal - a proof of concept, open source under the [MIT licence](LICENSE). Bug reports, ideas and pull requests are all welcome.
 
 ## Reporting a bug or asking for something
 

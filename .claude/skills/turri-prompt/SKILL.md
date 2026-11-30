@@ -5,7 +5,7 @@ description: Writes the prompt for an agent session in turri's core's repo (or t
 
 # A prompt for turri
 
-turri is changed in its own repos, by an agent session there that the person runs: never from here. What the app runs on is turri's core (`../turri-core`, `@turri-dev/core`) - the session, the work loop, the ***plain, the models - and that is where nearly every change the app needs goes; the CLI (`../turri`) only for the terminal. This skill writes that session's prompt, and ends with the person pasting it.
+turri is changed in its own repos, by an agent session there that the person runs: never from here. What the app runs on is turri's core (`../turri-core`, `@turri-dev/core`) - the session, the work loop, the ***plain, the models - and that is where nearly every change the app needs goes; the CLI (`../turri-cli`) only for the terminal. This skill writes that session's prompt, and ends with the person pasting it.
 
 The prompt is a **requirement**, never a solution. It says what happens now, what must hold instead and how to tell, and leaves the how to the turri session, which knows turri's code and works it out with the person. A prompt that names a function to add, a field, a file to edit or an approach has decided for them: rewrite that sentence as the outcome it is after.
 
@@ -50,4 +50,4 @@ Think this through before changing anything: read what turri has around it, find
 
 ## 5. Hand it over
 
-Give the person the block whole, and ask them to paste it into an agent session in the core's repo (or the CLI's). Write nothing in `../turri-core` or `../turri` yourself.
+Give the person the block whole, and ask them to paste it into an agent session in the core's repo (or the CLI's). Write nothing in `../turri-core` or `../turri-cli` yourself.
