@@ -68,7 +68,13 @@ export type Tone = "info" | "warning" | "error";
  * The model a chat is to talk on, out of reach: not signed in to its provider (`signed-out`, its id in `provider`), no
  * such model here (`unknown`), or a Claude subscription's (`subscription`), which the app does not offer.
  */
-export type Unreachable = { model: string; provider: string | null; name: string | null; why: "signed-out" | "unknown" | "subscription" };
+/**
+ * harness-model as a chat cannot be on it: the model - no such model here, not signed in to its provider, a Claude
+ * subscription's - or, config.turri.yaml not parsing and naming none for certain, what is wrong in it.
+ */
+export type Unreachable =
+  | { model: string; provider: string | null; name: string | null; why: "signed-out" | "unknown" | "subscription" }
+  | { model: null; provider: null; name: null; why: "config-invalid"; problem: string };
 
 type History = { messages: ChatItem[]; queued?: string[]; model: string | null; unreachable?: Unreachable | null; stats: ChatStats; questions: Question[]; notices?: Notice[] };
 

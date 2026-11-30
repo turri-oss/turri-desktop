@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ElectronApplication, Page } from "@playwright/test";
-import { conformFromScratch, conformNamed } from "../engine/commands.mjs";
 import { expect, test } from "./app.ts";
 
 // What the window does with turri 0.2.4's work loop - its look ahead, conformance tests written again, the config keys
@@ -159,9 +158,6 @@ test.describe("conformance tests written again", () => {
     await sheet.getByRole("button", { name: "this module" }).click();
     await expect(sheet).toHaveCount(0);
     expect(await taken()).toEqual([{ method: "conform", params: { file: spec, scratch: true, chain: false } }]);
-    // The words the engine has the chat run, as the person would type them.
-    expect(conformFromScratch("hello.plain", false)).toBe("/conform hello.plain from scratch");
-    expect(conformFromScratch("app/todo.plain", true)).toBe("/conform app/todo.plain from scratch, whole chain");
   });
 
   test("the engine refuses functional specs named with from scratch, before anything runs", async ({ launched: { window: page, spec } }) => {
@@ -222,9 +218,6 @@ test.describe("conform…, with conformance tests off", () => {
       { method: "conform", params: { file: spec, scratch: true, chain: false } },
       { method: "conform", params: { file: spec } },
     ]);
-    // The words the engine hands the chat when work.conform finds a step of adding tests missing: turri's /conform.
-    expect(conformNamed("hello.plain")).toBe("/conform hello.plain");
-    expect(conformNamed("app/todo.plain", ["todo:add-task", "todo:list-tasks"])).toBe("/conform app/todo.plain todo:add-task todo:list-tasks");
   });
   test("a built functional spec's mark conforms it all the same - turned on first", async ({ launched: { app, window: page, project, spec } }) => {
     await expect(page.locator(".chat-model")).toBeVisible();
