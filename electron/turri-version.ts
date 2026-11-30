@@ -8,13 +8,13 @@ const CORE = "@turri-dev/core";
 /**
  * Which of turri's core the app runs, said in the window: the package from npm, the version package.json pins - or a
  * clone's own sources (TURRI_DEV, which `npm run dev` sets to ../turri-core when there is one; never as installed), at
- * whatever commit it is on. A clone without the commit the pinned version was published from is behind what this app
+ * whatever commit it is on. A clone without the commit a pinned prerelease was published from is behind what this app
  * is built against; a package that is not the pinned version wants npm install. Either is said, not refused: working on
  * another core on purpose goes on working.
  */
 export interface TurriVersion {
   from: "npm" | "clone";
-  /** What the window says: `0.1.1-next.ad4aa8f`, or `main @ ad4aa8f`. */
+  /** What the window says: `0.2.0`, or `main @ 7e3c620`. */
   label: string;
   /** More, on hover: where it is, what is pinned, what is not committed. */
   detail: string;
