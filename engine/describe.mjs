@@ -3,7 +3,6 @@
 // built and conformance tested, whether its code is regenerated from the ***plain as it is now - is turri's completion
 // and drift, which read every module's history beneath it: seconds on a project of many modules, so read apart from
 // the window's calls (describe-worker.mjs) and sent as it is known.
-import { readFileSync } from "node:fs";
 import { basename, relative } from "node:path";
 import { plain, project } from "./turri.mjs";
 
@@ -23,9 +22,7 @@ export function conformanceTestsOn(file) {
  */
 export function said(projectDir, file, graph) {
   const result = project.checkModule(file);
-  const text = readFileSync(file, "utf8");
-  const description = /^description:\s*(.+)$/m.exec(text)?.[1]?.trim();
-  const base = { file, rel: relative(projectDir, file), ok: result.ok, module: result.moduleName ?? basename(file, ".plain"), description, requires: result.requiredModules ?? [], conformanceTests: conformanceTestsOn(file) };
+  const base = { file, rel: relative(projectDir, file), ok: result.ok, module: result.moduleName ?? basename(file, ".plain"), requires: result.requiredModules ?? [], conformanceTests: conformanceTestsOn(file) };
   // Not read - and, for the old ***plain syntax, turri's next step: to have it converted.
   if (!result.ok) return { ...base, error: result.error, ...(result.nextStep !== undefined ? { nextStep: result.nextStep } : {}), functionalSpecs: [] };
   // Each functional spec's test plain file and its scenarios, as turri's graph binds them: none, and it is not tested.

@@ -24,7 +24,6 @@ export interface Spec {
   rel: string;
   ok: boolean;
   module: string;
-  description?: string;
   requires: string[];
   error?: string;
   /** What to do about `error`, as turri says it: a module in the old ***plain syntax converted. */
