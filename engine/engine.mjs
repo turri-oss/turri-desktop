@@ -7,7 +7,6 @@ import { core, plain, project, models, system, turriFrom } from "./turri.mjs";
 import { startSession } from "./chat.mjs";
 import { ACTION_KINDS, APP_CHANGES } from "./entries.mjs";
 import { checkpoints, COMMIT } from "./checkpoints.mjs";
-import { conformFromScratch, conformNamed } from "./commands.mjs";
 import { CLAUDE_CODE, createAuth, viaClaudeCode } from "./auth.mjs";
 import { conformanceTestsOn as conformanceOf, said, standingOf } from "./describe.mjs";
 import { Worker } from "node:worker_threads";
@@ -84,11 +83,22 @@ function heardEvent(event) {
     case "renamed":
       return emit("renamed", { what: event.what, from: event.from, to: event.to, spec: event.spec, at: Date.now() });
     case "failure":
-      return failed();
+      return failed(event);
     case "spending":
       return spendingChanged();
     case "orphansStopped":
       orphans = event.count;
+      return;
+    // The files that make the project changed - one added, removed or written (`shows.files`): turri's graph and how the
+    // modules stand read again, and the window told once they are; a config file among them, the settings read again
+    // too - turri puts the chats on harness-model itself - and whether a chat is on a model the app leaves out.
+    case "files":
+      forgetGraph();
+      if (event.config) {
+        emit("config", null);
+        session?.reachAgain();
+      }
+      readStanding();
       return;
   }
 }
@@ -203,7 +213,7 @@ async function open({ dir }) {
 // shows it - the pulses of earlier sessions, and a failure the work goes on past - and never decides anything from it:
 // what is running and planned is the session's work.
 
-/** When the project opened: the failures of this session are the ledger's since then. */
+/** When the project opened: this session's history failures are the ledger's since then. */
 let openedAt;
 /** The failures said of each pulse, by its id: each said once, however often it happens - and a mark on its card. */
 const failures = new Map();
@@ -211,50 +221,52 @@ const failures = new Map();
 const FAILURE_KINDS = ["healer.failed", "provider.error", "history.failed"];
 
 /**
- * turri said something failed (`failure`): this session's failures read from the ledger again - turri writes the line
- * just after it tells of it - and each new one said, and marked on its pulse's card.
- * core-gap: the `failure` event should name the pulse (`job`) and run it is of, and whether a provider's error was waited
- * out (`transient`), as the ledger's entry does - the window marks the failure on that pulse's card, and says a provider
- * failing for good only, so it reads the entry back here.
+ * turri said something failed (`failure`): said in the window - once a pulse - and marked on that pulse's card, as the
+ * event says where it happened. A provider's error turri waited out is said already, as an incident; a planner's failing
+ * is the plan's, said where the plan is. A history failure is said only when it cost the pulse its landing - which the
+ * event does not say, so its ledger line, written before turri tells of it, is read for it.
+ * core-gap: the `failure` event of a history failure should say whether it cost the pulse its landing (the ledger entry's
+ * `landing`), as it says a provider's `transient`.
  */
-function failed() {
-  setImmediate(() => {
-    let entries;
+function failed(event) {
+  if (event.what === "history") {
+    let landing = false;
     try {
-      // This engine's runs: another turri at work in the project meanwhile - a terminal's - records its own.
-      const ours = new Set(project.readLedger(projectDir, { kinds: ["run.started"], since: openedAt }).filter((entry) => entry.pid === process.pid).map((entry) => entry.run));
-      entries = project.readLedger(projectDir, { kinds: FAILURE_KINDS, since: openedAt }).filter((entry) => ours.has(entry.run));
+      const entries = project.readLedger(projectDir, { run: event.run, kinds: ["history.failed"], since: openedAt, ...(event.job !== undefined ? { job: event.job } : {}) });
+      landing = entries.at(-1)?.landing === true;
     } catch {
-      return;
+      /* not read: not said */
     }
-    for (const entry of entries) heard(entry);
-  });
+    if (!landing) return;
+    return sayFailure(event, { mark: "not committed", text: `the pulse's work could not be committed, so it does not land: ${event.text}` });
+  }
+  if (event.what === "healer") return sayFailure(event, { mark: "a healer failed", text: `turri's healer failed - ${event.text}` });
+  if (event.what === "provider" && !event.transient) return sayFailure(event, { mark: "the model provider failed", text: `the model provider failed: ${event.text}` });
 }
+
+/** A failure said in the window - once for its pulse, or its run - and marked on the pulse's card. */
+function sayFailure(place, failure) {
+  const key = place.job ?? `run ${place.run}`;
+  const said = failures.get(key) ?? [];
+  if (said.some((one) => one.mark === failure.mark)) return;
+  failures.set(key, [...said, failure]);
+  const job = place.job !== undefined ? turriNow()?.work.job(place.job) : undefined;
+  const name = job !== undefined ? core.pulseName(job) : undefined;
+  emit("incident", { job: place.job, text: name !== undefined ? `${name}: ${failure.text}` : failure.text });
+  if (job !== undefined) jobChanged(job, true);
+}
+
 /** The project's earlier pulses, as the ledger has them: read as it opens and as each pulse ends, never on each event. */
 let earlier = [];
 /** Runs sent to the window: it shows the last few, and more on asking. */
 const EARLIER_RUNS = 40;
 
-/** A failure the person is to hear of, as it happens: a healer failing, the model provider for good, landed work not committed. */
+/** A failure of an earlier session's pulse, as its card marks it: a healer failing, the model provider for good, landed work not committed. */
 function failureOf(entry) {
   if (entry.kind === "healer.failed") return { mark: `the ${entry.healer} failed`, text: `the ${entry.healer} failed: ${entry.error}` };
   if (entry.kind === "provider.error" && !entry.transient) return { mark: "the model provider failed", text: `the model provider failed: ${entry.error}` };
   if (entry.kind === "history.failed" && entry.landing) return { mark: "not committed", text: `the pulse's work could not be committed, so it does not land: ${entry.said}` };
   return undefined;
-}
-
-/** A failure as turri recorded it: said in the window - once a pulse - and marked on the pulse's card. */
-function heard(entry) {
-  const failure = failureOf(entry);
-  if (failure === undefined) return;
-  const key = entry.job ?? `run ${entry.run}`;
-  const said = failures.get(key) ?? [];
-  if (said.some((one) => one.mark === failure.mark)) return;
-  failures.set(key, [...said, failure]);
-  const job = entry.job !== undefined ? turriNow()?.work.job(entry.job) : undefined;
-  const name = job !== undefined ? core.pulseName(job) : undefined;
-  emit("incident", { job: entry.job, text: name !== undefined ? `${name}: ${failure.text}` : failure.text });
-  if (job !== undefined) jobChanged(job, true);
 }
 
 /**
@@ -264,16 +276,16 @@ function heard(entry) {
 function readEarlier() {
   const live = new Set((turriNow()?.work.jobs() ?? []).map((job) => job.id));
   let runs;
-  let failed;
+  let recorded;
   try {
     runs = project.runViews(projectDir);
-    failed = project.readLedger(projectDir, { kinds: FAILURE_KINDS });
+    recorded = project.readLedger(projectDir, { kinds: FAILURE_KINDS });
   } catch (error) {
     emit("log", { level: "error", text: `the ledger could not be read: ${error instanceof Error ? error.message : String(error)}` });
     return;
   }
   const marks = new Map();
-  for (const entry of failed) {
+  for (const entry of recorded) {
     const failure = entry.job !== undefined ? failureOf(entry) : undefined;
     if (failure === undefined) continue;
     const own = marks.get(entry.job) ?? [];
@@ -332,11 +344,9 @@ function earlierPulses() {
  * has built and conformance tested, though no spec changed: every spec is sent again, with what it has now.
  */
 function watchSpecs() {
-  const skip = new Set([project.MODULES_DIR, "node_modules", ".git", ".turri", "dist"]);
   const pending = new Map();
   const changed = new Set();
   let filesTimer;
-  let configTimer;
   let historyTimer;
   watch(projectDir, { recursive: true }, (_type, name) => {
     if (name === null) return;
@@ -346,12 +356,6 @@ function watchSpecs() {
       clearTimeout(historyTimer);
       historyTimer = setTimeout(readStanding, 300);
     }
-    // The project's config - /settings writes it from the chat: the window shows its settings again.
-    if (CONFIG_FILE.test(name)) {
-      clearTimeout(configTimer);
-      // harness-model changed: every chat of the person's on it, not only the one /settings ran in.
-      configTimer = setTimeout(() => (emit("config", null), readStanding(), void onHarnessModel().catch(() => {})), 250);
-    }
     if (!parts.some((part) => UNLISTED.has(part))) {
       changed.add(join(projectDir, name));
       clearTimeout(filesTimer);
@@ -360,15 +364,16 @@ function watchSpecs() {
         changed.clear();
       }, 250);
     }
-    if (!name.endsWith(".plain") || parts.some((part) => skip.has(part) || part.startsWith("."))) return;
+    if (!name.endsWith(".plain")) return;
     const file = join(projectDir, name);
-    // An editor writes a file in more than one step: it is read once they have settled.
+    // An editor writes a file in more than one step: it is read once they have settled - and only one of the project's
+    // modules and test plain files, as turri reads them. One new is known once turri says the files changed (`files`).
     clearTimeout(pending.get(file));
     pending.set(
       file,
       setTimeout(() => {
         pending.delete(file);
-        if (!existsSync(file)) return;
+        if (!existsSync(file) || !isProjectPlain(file)) return;
         emit("spec", { file, text: readFileSync(file, "utf8"), spec: describePlain(file) });
         // What it changed of how the modules stand - its own, and every module above it - follows.
         readStanding();
@@ -378,9 +383,6 @@ function watchSpecs() {
 }
 
 // ---------- the project's files ----------
-
-/** The project's config at its root: config.turri.yaml, a module's own config.turri.<module>.yaml, or the older config.yaml. */
-const CONFIG_FILE = /^config(\.turri(\.[^./\\]+)?)?\.yaml$/;
 
 /** What the tree leaves out: version control's own, installed packages and caches nobody reads. */
 const UNLISTED = new Set([".git", ".plaingit", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"]);
@@ -401,7 +403,8 @@ function inProject(path) {
  * debug mode, every file of the project instead (listFiles). By the graph as last read, unless one is given.
  */
 function shownInTree(graph = graphSoon()) {
-  const files = new Set(everyPlainFile(projectDir));
+  const known = filesNow();
+  const files = new Set([...known.modules, ...known.imports, ...known.testPlainFiles.map((each) => each.path)]);
   const ours = (file) => file !== null && file !== undefined && file.startsWith(projectDir + sep) && !relative(projectDir, file).split(sep).includes(project.MODULES_DIR);
   if (graph !== undefined) {
     for (const module of graph.modules) if (ours(module.file) && existsSync(module.file)) files.add(module.file);
@@ -484,7 +487,7 @@ function plainLinks({ file }) {
 function concepts() {
   if (derived.concepts !== undefined) return derived.concepts;
   const seen = new Map();
-  for (const file of plainFiles(projectDir))
+  for (const file of plainFiles())
     for (const { concept, definition, module } of plain.conceptsOf(file)) if (!seen.has(concept)) seen.set(concept, { name: concept, about: definition, from: module ?? "***plain" });
   return (derived.concepts = [...seen.values()]);
 }
@@ -572,7 +575,7 @@ function conceptBeingTyped({ text }) {
  */
 function stdlib() {
   const graph = graphNow();
-  const project = graph.modules.filter((module) => !relative(projectDir, module.file).startsWith(".."));
+  const ours = graph.modules.filter((module) => !relative(projectDir, module.file).startsWith(".."));
   return plain.stdlibTemplates().map(({ name, kind, description, imports, conformance, text, tests }) => ({
     name,
     kind,
@@ -581,7 +584,7 @@ function stdlib() {
     stack: plain.isStack({ name }),
     ...(conformance !== undefined ? { conformance } : {}),
     ...(tests !== undefined ? { tests } : {}),
-    usedBy: project.filter((module) => module.imports.some((link) => link.name === name)).map((module) => ({ file: module.file, rel: relative(projectDir, module.file) })),
+    usedBy: ours.filter((module) => module.imports.some((link) => link.name === name)).map((module) => ({ file: module.file, rel: relative(projectDir, module.file) })),
     text,
   }));
 }
@@ -736,24 +739,22 @@ function summary() {
     },
     offers: offers(),
     // Each module as last read - or, not read yet, only its file: what it says follows, and how it stands.
-    specs: inBuildOrder(plainFiles(projectDir)).map((file) => known.get(file) ?? unread(file)),
+    specs: inBuildOrder(plainFiles()).map((file) => known.get(file) ?? unread(file)),
     testPlainFiles: graphSoon() !== undefined ? testPlainFiles() : [],
     configLines: configLines(),
     // The modules' test folders, by their paths in the project: a pulse's ***plain diff tells a test plain file by them.
-    testDirs: testDirsOf(plainFiles(projectDir)).map((dir) => relative(projectDir, dir)),
+    testDirs: testDirsOf(plainFiles()).map((dir) => relative(projectDir, dir)),
   };
 }
 
+/** The files that make the project, as turri reads them (`/project`'s projectFiles): modules, import modules, test plain files, config files. */
+const filesNow = () => project.projectFiles(projectDir);
+
 /**
- * Every module of the project: its .plain files outside plain_modules and the folders nobody writes ***plain in - and
- * outside each module's test folder (turri's testDirOf: test-dir, a module's own config's or the project's), whose .plain files
- * are test plain files, not modules.
+ * Every module of the project, as turri reads them: the .plain files in its folder, the one config.turri.yaml's module:
+ * names, and every module their requires chains reach - what standing, the build order and the sentinel read.
  */
-function plainFiles(dir) {
-  const found = everyPlainFile(dir);
-  const testDirs = testDirsOf(found);
-  return found.filter((file) => !inTestDir(file, testDirs));
-}
+const plainFiles = () => filesNow().modules;
 
 /** Modules in the order they are built - each after every module it requires, as turri orders them - or, when it cannot, as found. */
 function inBuildOrder(files) {
@@ -766,10 +767,15 @@ function inBuildOrder(files) {
 
 /** The test folders of these modules, as turri has them (testDirOf) - each module's, its own config's or the project's. */
 const testDirsOf = (modules) => [...new Set(modules.map((file) => project.testDirOf(file)))];
-const inTestDir = (file, testDirs) => testDirs.some((testDir) => file.startsWith(`${testDir}${sep}`));
 
-/** Whether a .plain file of the project is a test plain file - in a module's test folder - and not a module. */
-const isTestPlainFile = (file) => inTestDir(file, testDirsOf(plainFiles(projectDir)));
+/** Whether a .plain file of the project is a test plain file, as turri reads them, and not a module. */
+const isTestPlainFile = (file) => filesNow().testPlainFiles.some((each) => each.path === file);
+
+/** Whether a .plain file is one of the project's own - a module or a test plain file - as turri reads them. */
+const isProjectPlain = (file) => {
+  const known = filesNow();
+  return known.modules.includes(file) || known.testPlainFiles.some((each) => each.path === file);
+};
 
 /**
  * The project's test plain files, as turri's graph binds them: each the scenarios of one functional spec - its module,
@@ -804,21 +810,6 @@ function describeTestPlainFile(file) {
 
 /** A .plain file of the project as the window takes it: a module, or a test plain file. */
 const describePlain = (file) => (isTestPlainFile(file) ? describeTestPlainFile(file) : describeSpec(file));
-
-function everyPlainFile(dir) {
-  const skip = new Set([project.MODULES_DIR, "node_modules", ".git", ".turri", "dist", "template", "resources"]);
-  const found = [];
-  const walk = (at, depth) => {
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
-      if (entry.name.startsWith(".") || skip.has(entry.name)) continue;
-      const path = join(at, entry.name);
-      if (entry.isDirectory() && depth < 3) walk(path, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".plain")) found.push(path);
-    }
-  };
-  walk(dir, 0);
-  return found.sort();
-}
 
 /**
  * A module as the window shows it: what it says, read now, with how it stands - built, conformance tested, drifted - as
@@ -871,7 +862,7 @@ let reads = 0;
 function readStanding() {
   if (reading !== null) return void (readAgain = true);
   reading = ++reads;
-  const files = plainFiles(projectDir);
+  const files = plainFiles();
   if (reader === undefined) {
     try {
       reader = new Worker(new URL("./describe-worker.mjs", import.meta.url), { workerData: { projectDir } });
@@ -1010,10 +1001,10 @@ function jobChanged(job, now = false) {
  * A run of work a button asked for, started in the background - planning takes the planner's time, and the window goes
  * on meanwhile: the chat shown has the button's box, says turri is at work until the plan is made, then the plan in
  * turri's words, or why nothing was started. A refusal is told the window too, with its code - a config that does not
- * parse (`config-invalid`) brings that problem up. `otherwise`: what to do instead with a refusal that is not one of
- * turri's own (a TurriError).
+ * parse (`config-invalid`) brings that problem up. `onSteps`: what to do instead when conform finds a step of adding tests
+ * still to take (`testing-steps`).
  */
-function startWork(kind, request, box, otherwise) {
+function startWork(kind, request, box, onSteps) {
   const chat = chatOf();
   chat.box(box);
   const work = turriNow().work;
@@ -1027,7 +1018,7 @@ function startWork(kind, request, box, otherwise) {
     },
     (error) => {
       const text = error instanceof Error ? error.message : String(error);
-      if (!core.isTurriError(error) && otherwise !== undefined) return otherwise(chat);
+      if (core.isTurriError(error, "testing-steps") && onSteps !== undefined) return (chat.worked({}), onSteps(chat, error));
       chat.worked({ text, level: "error" });
       emit("refused", { kind, code: core.isTurriError(error) ? error.code : null, text });
     },
@@ -1070,7 +1061,6 @@ const configBroken = () => configLines().some((line) => line.kind === "broken");
 function conform({ file, funcIds, scratch, chain }) {
   const plainFile = inProject(file);
   const module = basename(plainFile, ".plain");
-  const rel = relative(projectDir, plainFile);
   if (scratch && funcIds?.length) throw new Error("Name functional specs or write the tests again from scratch, not both: from scratch writes every one of them again.");
   const turningOn = conformanceTestsOn(plainFile) || configBroken() ? undefined : "conformance tests are off: turned on first";
   if (turningOn !== undefined) turriNow().settings.turnOnConformanceTests(plainFile);
@@ -1083,11 +1073,19 @@ function conform({ file, funcIds, scratch, chain }) {
         working: chain ? "deleting the chain's conformance tests, then planning them again" : "deleting the conformance tests, then planning them again",
       }
     : { kind: "conform", title: named.length > 0 ? named.join(", ") : module, ...(turningOn !== undefined ? { detail: turningOn } : {}), working: "starting the conformance tests" };
-  // core-gap: work.conform should tell a step of adding tests that is missing - the test reqs, the conformance testing
-  // script, the scenarios - apart from its other refusals, with what to take, as /conform does: the chat takes those steps
-  // itself. It is refused with an error that says neither, so such a refusal goes to /conform, which hands them to the chat.
-  const handOver = (chat) => chat.command(scratch ? conformFromScratch(rel, chain === true) : conformNamed(rel, named), "starting the conformance tests");
-  startWork("conform", { plainFile, ...(scratch ? { fromScratch: chain ? "chain" : "module" } : named.length > 0 ? { funcIds: named } : {}) }, box, handOver);
+  // A step of adding tests still to take - the test reqs, the conformance testing script, the scenarios: not an error, and
+  // not the person's to take. Asking for the tests is their yes, so the chat is asked to take the steps, as /conform has it
+  // take them - in turri's words of what is missing - and to write and run the tests once it has.
+  const takeSteps = (chat, error) => {
+    const { module: of, steps } = error.testingSteps;
+    chat.act({
+      kind: "conform",
+      title: `${of}: ${steps.join(", then ")}`,
+      detail: "what its conformance tests need first",
+      prompt: `${error.message}\n\nTake these steps now, in that order and only what is missing - ${steps.join(", then ")} - asking nothing: my asking for the conformance tests is my yes. Then have them written and run.`,
+    });
+  };
+  startWork("conform", { plainFile, ...(scratch ? { fromScratch: chain ? "chain" : "module" } : named.length > 0 ? { funcIds: named } : {}) }, box, takeSteps);
   return true;
 }
 
@@ -1175,7 +1173,7 @@ const conformanceTestsOn = (file) => conformanceOf(file);
  */
 async function turnOnConformance({ file, test = true } = {}) {
   const plainFile = typeof file === "string" && file !== "" ? inProject(file) : undefined;
-  const modules = plainFiles(projectDir);
+  const modules = plainFiles();
   const before = new Set(modules.filter(conformanceTestsOn));
   const written = turriNow().settings.turnOnConformanceTests(plainFile);
   const testing = [];

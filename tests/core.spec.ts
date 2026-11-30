@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ElectronApplication } from "@playwright/test";
 import { progressView } from "../engine/progress.mjs";
@@ -103,6 +103,63 @@ test.describe("a config that does not parse", () => {
     await check.getByRole("button", { name: "make it parse" }).click();
     await expect(sheet).toHaveCount(0);
     expect(await taken()).toEqual([{ method: "sendAction", params: { action: expect.objectContaining({ kind: "config", title: "the project's config" }) } }]);
+  });
+});
+
+test.describe("a config that does not parse, naming no model for certain", () => {
+  // harness-model set twice: the file names none for certain, so the chat is out of reach - nothing sent.
+  test.use({ configLines: ["harness-model: anthropic/claude-sonnet-5-5"] });
+
+  test("leaves the chat sending nothing - said above its message box - and the file to set right by hand", async ({ launched: { window } }) => {
+    const card = window.locator(".out-of-reach-card");
+    await expect(card).toContainText("the project's config does not parse, and names no model for certain");
+    await expect(card).toContainText("harness-model is set twice");
+    await expect(window.locator(".chat-model.out-of-reach")).toHaveText("nothing is sent");
+    // Its problem offers no make it parse: the chat could send nothing of it.
+    await card.getByRole("button", { name: "show the problem" }).click();
+    const problem = window.locator(".status-list.problems li", { hasText: "the project's config does not parse" });
+    await expect(problem).toBeVisible();
+    await expect(problem.getByRole("button", { name: "make it parse" })).toHaveCount(0);
+    // A button's turn reaches no model either: turri ends it at once, saying why - nothing sent anywhere.
+    await window.locator(".editor-colours .mark").first().click();
+    await window.getByRole("menuitem", { name: "write testing scenarios" }).click();
+    await expect(window.locator(".chat-body .msg.action[data-kind=scenarios]")).toBeVisible();
+    await expect(window.locator(".chat-body")).toContainText("Nothing was sent: config.turri.yaml, line 7: harness-model is set twice", { timeout: 15_000 });
+    await expect(window.locator(".composer-bar button", { hasText: "stop" })).toHaveCount(0);
+  });
+});
+
+test.describe("the project's files", () => {
+  test("are turri's: a .plain file in a folder nothing names is not listed - named as config.turri.yaml's module, it is", async ({ launched: { window: page, project } }) => {
+    await expect(page.locator(".chat-model")).toBeVisible();
+    mkdirSync(join(project, "extra"));
+    writeFileSync(join(project, "extra", "stray.plain"), readFileSync(join(project, "hello.plain"), "utf8"));
+    const modules = () => page.evaluate(() => window.turri.call<{ specs: Array<{ rel: string }> }>("summary").then((summary) => summary.specs.map((spec) => spec.rel)));
+    // Given turri a moment to look: it is not the project's.
+    await page.waitForTimeout(2500);
+    expect(await modules()).toEqual(["hello.plain"]);
+    await expect(page.locator(".tree-row", { hasText: "extra" })).toHaveCount(0);
+    // Named as the module, it is - turri telling of the change, the config among it.
+    appendFileSync(join(project, "config.turri.yaml"), "module: extra/stray.plain\n");
+    await expect.poll(modules, { timeout: 15_000 }).toContain("extra/stray.plain");
+    await expect(page.locator(".tree-row", { hasText: "extra" })).toBeVisible();
+  });
+});
+
+test.describe("conformance tests asked for with a step of adding them still to take", () => {
+  // The chat's turn on the stub's model, which takes each request and never answers.
+  test.use({ stubModel: "silent" });
+
+  test("have the chat take the steps, as turri's /conform does - asked as the person's yes, never said as an error", async ({ launched: { app, window } }) => {
+    await expect(window.locator(".chat-model")).toBeVisible();
+    await send(app, "menu", "conform");
+    await expect(window.locator(".msg.action[data-kind=conform]").first().locator(".action-title")).toHaveText("hello");
+    const steps = window.locator(".msg.action[data-kind=conform]").nth(1);
+    await expect(steps.locator(".action-title")).toContainText("hello: ");
+    await expect(steps.locator(".action-detail")).toHaveText("what its conformance tests need first");
+    await steps.getByRole("button", { name: "what turri was asked" }).click();
+    await expect(steps.locator(".action-prompt")).toContainText("Take these steps now, in that order and only what is missing");
+    await expect(window.locator(".chat-body .msg.note.error")).toHaveCount(0);
   });
 });
 

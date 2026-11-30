@@ -4,7 +4,7 @@
 // loop. The window is the session's front end (the core's Frontend): what turri would put to a person - its questions,
 // pi's dialogs, its notices and its working line - comes here as UI calls and events, and goes to the window as events,
 // each with the chat it is of.
-import { core, system } from "./turri.mjs";
+import { core, models, system } from "./turri.mjs";
 import { browserExtension, browserTools } from "./browser.mjs";
 import { terminalExtension, terminalTools } from "./terminal.mjs";
 import { APP_SURFACE, SENTINEL_SURFACE, withWhere } from "./app.mjs";
@@ -30,11 +30,12 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
   const says = (id) => (event, data) => emit(event, { chat: id, data });
   /** The chat an extension's event is of, by its session. */
   const chatFor = (ctx) => [...chats.values()].find((each) => each.session.sessionManager === ctx?.sessionManager);
-  // The window is told when a chat's model changes - /settings switches it as it runs.
+  // The window is told when a chat's model changes - /settings switches it as it runs; turri's stand-in, while harness-model
+  // is out of reach, is no model: nothing is sent.
   const modelWatch = (api) =>
     api.on("model_select", ({ model }, ctx) => {
       const chat = chatFor(ctx);
-      if (chat !== undefined) says(chat.id)("chat:model", { model: `${model.provider}/${model.id}` });
+      if (chat !== undefined) says(chat.id)("chat:model", { model: modelName(model) });
     });
   // A reply's tools wait for the checkpoint of the project as it began: what they change is the reply's, however soon
   // the model calls them. What is said while turri answers is heard in the same run of pi's - not a new one - once it
@@ -167,7 +168,8 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
       reveal,
       // A pulse that landed and the sentinel's conclusions are the window's to say - its notifications: the person's
       // chat is told, for when they ask, but starts no turn to say it again. The sentinel's notices are its cards.
-      shows: { pulseEnds: true, notices: true },
+      // And the files that make the project, as turri reads them: told as they change (`files`).
+      shows: { pulseEnds: true, notices: true, files: true },
       // The sentinel's tools, and where the person watches it use them.
       sentinel: { tools: [...browsing, ...trying], surface: SENTINEL_SURFACE },
     },
@@ -217,14 +219,29 @@ export async function startSession({ client, emit, onEvent, ask, browser, termin
       if (decided !== undefined) chats.get(notice.chat)?.decided(decided);
       return turri.notices.answer(id, answer);
     },
-    /** The person's chats put on harness-model as it is now - after a sign-in, or a change of it - each not on it yet. */
+    /** The person's chats put on harness-model as it is now - after a sign-in - each not on it yet. */
     onHarnessModel: async () => {
       await turri.chats.onHarnessModel();
+      for (const chat of chats.values()) chat.reach(outOfReachOf(chat.id));
+    },
+    /**
+     * Each chat's reach said again, the config changed: turri puts the chats on harness-model itself, and says it as it
+     * changes (`outOfReach`); whether harness-model is one the app leaves out is the app's to say again.
+     */
+    reachAgain: () => {
       for (const chat of chats.values()) chat.reach(outOfReachOf(chat.id));
     },
     dispose: () => turri.dispose(),
   };
 }
+
+/** turri's stand-in model while harness-model cannot be reached: it sends nothing anywhere. */
+const NOTHING_SENT = "turri/nothing-sent";
+/** A chat's model as the window shows it - provider/model-id - or null for turri's stand-in, which is no model. */
+const modelName = (model) => {
+  const name = `${model.provider}/${model.id}`;
+  return name === NOTHING_SENT ? null : name;
+};
 
 /**
  * One chat, as the window follows it: what its session does, sent as events, and what the window asks of it. `emit`
@@ -248,13 +265,21 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
   /** Whether harness-model is Claude Code's, which the app leaves out: what it is, as the window says it. */
   const subscription = () => {
     if (!person()) return null;
-    const wanted = (harnessModel() ?? "").replace(/:(off|minimal|low|medium|high|xhigh|max)$/, "");
+    const wanted = models.splitModelSpec(harnessModel() ?? "").model ?? "";
     return viaClaudeCode(wanted) ? { model: wanted, provider: null, name: nameOf("claude-code"), why: "subscription" } : null;
   };
+  /**
+   * turri's `outOfReach` as the window says it: the model and its provider - no such model, or not signed in - or, a
+   * config that does not parse naming none for certain, what is wrong in it.
+   */
+  const viewOf = (told) =>
+    told.why === "config-invalid"
+      ? { model: null, provider: null, name: null, why: told.why, problem: told.problem }
+      : { model: told.model, provider: told.why === "signed-out" ? told.provider : null, name: nameOf(told.provider), why: told.why };
   /** What the window says of it, told again when that changed: turri's `outOfReach` given, or as last told. */
   const reach = (told = outOfReach) => {
     outOfReach = told ?? null;
-    const now = subscription() ?? (outOfReach === null ? null : { model: outOfReach.model, provider: outOfReach.why === "signed-out" ? outOfReach.provider : null, name: nameOf(outOfReach.provider), why: outOfReach.why });
+    const now = subscription() ?? (outOfReach === null ? null : viewOf(outOfReach));
     if (JSON.stringify(now) === JSON.stringify(unreachable)) return;
     unreachable = now;
     emit("chat:unreachable", now);
@@ -269,12 +294,9 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
   let lastDelta = 0;
   /** The turns buttons asked for while it answered, not heard yet: shown waiting, as what is typed meanwhile is. */
   let waiting = [];
-  /** The command a button just ran, its box shown: turri's echo of it, the command as typed, is not said again. */
-  let ran = null;
   /**
-   * What a button set turri to work on outside any turn - a run of work being planned, its code deleted first from scratch;
-   * a command handed on, and how much it has said - while the window shows turri at work: until the plan is made, or what
-   * went wrong is said. A command's first line is that it began; its next, or a warning or an error, that it is done.
+   * Whether a button set turri to work outside any turn - a run of work being planned, its code deleted first from
+   * scratch - while the window shows turri at work: until the plan is made, or what went wrong is said.
    */
   let preparing = null;
   const prepared = () => ((preparing = null), emit("chat:preparing", { text: null }));
@@ -365,13 +387,7 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
       case "entry_appended": {
         // What the extension puts in the chat outside a turn: a slash command's echo and outcome, a job's announcement.
         const item = entryItem(event.entry);
-        const said = event.entry?.type === "custom" && event.entry.customType === "turri_command_outcome" ? event.entry.data : undefined;
-        if (preparing !== null && said?.command === preparing.command && said.text !== undefined) {
-          preparing.said += 1;
-          if (said.level !== "info" || preparing.said >= 2) prepared();
-        }
-        if (item?.role === "command" && item.text === ran) ran = null;
-        else if (item) emit("chat:message", item);
+        if (item) emit("chat:message", item);
         break;
       }
     }
@@ -415,15 +431,12 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
     /**
      * Ask turri what a button of the window's asks, in the person's place: its prompt goes as their words - heard after
      * the turn, said while it answers - and the chat shows the button's kind and what it asked (`APP_ACTION`), not the
-     * prompt. A chat it begins is named by what it asked, as one the person begins is by their first words. Nothing is
-     * sent while harness-model cannot be reached: a custom message is no input turri refuses, so it is refused here.
-     * core-gap: turri should refuse a turn a front end's own custom message starts (`sendCustomMessage` with
-     * `triggerTurn`) while harness-model cannot be reached, as it refuses what is typed - else it reaches pi's own choice of
-     * model - or offer a way to send a front end's action as the person's words that it refuses alike.
+     * prompt. A chat it begins is named by what it asked, as one the person begins is by their first words. While
+     * harness-model cannot be reached, turri sends nothing of it - its turn ends at once saying why; while it is a Claude
+     * subscription's, which the app leaves out, it is not sent at all.
      */
     act: ({ kind, title, detail, prompt }) => {
       if (refused()) return;
-      if (unreachable !== null) return void emit("chat:notify", { level: "error", text: `nothing was sent: ${unreachable.model}, the model this project talks to, cannot be reached here.` });
       if (session.messages.length === 0 && !session.sessionManager.getSessionName?.()) session.setSessionName?.(title);
       if (session.isStreaming) (waiting = [...waiting, { kind, title, detail }]), tellWaiting();
       const message = { customType: APP_ACTION, content: prompt, display: true, details: { kind, title, ...(detail !== undefined ? { detail } : {}) } };
@@ -440,22 +453,15 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
       if (item) emit("chat:message", item);
       if (working !== undefined) (preparing = { work: true }), emit("chat:preparing", { text: working });
     },
-    /** What came of the work a button set going, under its box, in turri's words (`APP_WORKED`, never sent to the model). */
+    /**
+     * What came of the work a button set going, under its box, in turri's words (`APP_WORKED`, never sent to the model) -
+     * or, given no text, only that turri is no longer at work on it.
+     */
     worked: ({ text, level }) => {
       if (preparing?.work === true) prepared();
+      if (text === undefined) return;
       const item = entryItem(session.sessionManager.getEntry(session.sessionManager.appendCustomEntry(APP_WORKED, { text, level })));
       if (item) emit("chat:message", item);
-    },
-    /**
-     * One of turri's commands run for a button, as if typed - at once, its echo left out, under the box already shown -
-     * the window showing turri at work, in `working`'s words, until the command has said what it started or what went wrong.
-     */
-    command: (command, working) => {
-      if (preparing?.work === true) prepared();
-      ran = command;
-      (preparing = { command, said: 0 }), emit("chat:preparing", { text: working });
-      const run = session.prompt(command, { streamingBehavior: "followUp" });
-      Promise.resolve(run).catch((error) => (prepared(), emit("chat:notify", { level: "error", text: error instanceof Error ? error.message : String(error) })));
     },
     /** What the person decided of a notice of the sentinel's: their box, kept in the chat (`APP_DECISION`), never sent to the model. */
     decided: ({ title, detail, prompt, said }) => {
@@ -487,7 +493,7 @@ function followChat({ id, session, harnessModel, person, emit, sendWhole, onStep
     refused,
     /** harness-model as it cannot be reached here - what, and why - or null. */
     unreachable: () => unreachable,
-    model: () => (session.model ? `${session.model.provider}/${session.model.id}` : null),
+    model: () => (session.model ? modelName(session.model) : null),
     stats,
   };
 }

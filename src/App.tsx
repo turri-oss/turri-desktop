@@ -520,10 +520,12 @@ export function App() {
   );
 
   /**
-   * The project's config files that do not parse, as turri says it: none of each applies - turri runs on its defaults and
-   * pi's, the models among them - and it starts no regeneration or conformance testing while it lasts. Each an error of
-   * the project's, until turri reads the file again.
+   * The project's config files that do not parse, as turri says it: none of each applies - but the model its
+   * harness-model or models: still names for certain, which the chat goes on talking to - and it starts no regeneration
+   * or conformance testing while it lasts. Each an error of the project's, until turri reads the file again; with make it
+   * parse, unless the file names no model for certain - then the chat sends nothing, and it is set right by hand.
    */
+  const chatCannot = shownChat?.unreachable?.why === "config-invalid";
   const configProblems = useMemo(
     (): Problem[] =>
       project === null
@@ -539,10 +541,10 @@ export function App() {
                 rel: file,
                 title: "the project's config does not parse",
                 text: line.text,
-                action: { label: "make it parse", run: () => makeConfigParse(line.text, file) },
+                ...(chatCannot ? {} : { action: { label: "make it parse", run: () => makeConfigParse(line.text, file) } }),
               };
             }),
-    [project, makeConfigParse],
+    [project, makeConfigParse, chatCannot],
   );
 
   /**
@@ -1119,6 +1121,7 @@ export function App() {
             unreachable={shownChat.unreachable}
             onSignIn={(provider) => setSignIn({ provider })}
             onSettings={() => setProjectSettingsOpen(true)}
+            onProblems={() => setProblemsAsked(Date.now())}
             fresh={project.specs.length === 0}
             changed={project.specs.some((entry) => entry.ok && entry.drifted !== false)}
             commands={commands}
